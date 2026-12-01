@@ -184,7 +184,6 @@ function validate(input) {
   if (!Number.isFinite(budgetMan) || budgetMan < BUDGET_MIN || budgetMan > BUDGET_MAX) return `예산은 ${BUDGET_MIN}~${BUDGET_MAX}만 원 사이로 넣어 줘!`;
   if (!input.startDate || input.startDate < startDate.min || input.startDate > startDate.max) return "출발일은 오늘부터 1년 안으로 골라 줘!";
   if (!Number.isInteger(input.nights) || input.nights < NIGHTS_MIN || input.nights > NIGHTS_MAX) return `기간은 ${NIGHTS_MIN}~${NIGHTS_MAX}박 사이로 넣어 줘!`;
-  if (input.mode === "basic" && input.styles.length === 0) return "여행 스타일 하나는 골라 줘!";
   return null;
 }
 

@@ -418,7 +418,7 @@ export function buildItinerary({ name, dates, days, surfDays = null, styles = []
     return { text: tpl.g, search: tpl.s ? `${name} ${tpl.s}` : null };
   };
   const base = styles.flatMap((st) => PLAN_BY_STYLE[st] ?? []);
-  const pool = base.length ? base : PLAN_BY_STYLE.관광;
+  const pool = base.length ? base : Object.values(PLAN_BY_STYLE).flat(); // 스타일을 안 고르면 골고루
   const last = dates.length - 1;
   const out = dates.slice(0, 7).map((date, i) => {
     const w = days[i] ?? {};
