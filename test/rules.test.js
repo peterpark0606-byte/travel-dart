@@ -339,3 +339,16 @@ test("서퍼 리포트: 너울 방향(벡터 평균)·정면 판정·깔끔도·
   assert.equal(surfReport([{ hour: 6, swellH: null }], 0), null);
   assert.equal(compass(225), "남서");
 });
+
+test("파도 높이를 몸 기준으로, 주기로 파도 종류", async () => {
+  const { waveBody, waveType } = await import("../public/lib/rules.js");
+  assert.equal(waveBody(0.2), "발목");
+  assert.equal(waveBody(0.5), "허리");
+  assert.equal(waveBody(0.9), "가슴");
+  assert.equal(waveBody(2.2), "머리 위");
+  assert.equal(waveBody(null), null);
+  assert.equal(waveType(5).name, "바람 파도");
+  assert.equal(waveType(8).name, "보통 너울");
+  assert.equal(waveType(11).name, "정돈된 너울");
+  assert.equal(waveType(14).name, "그라운드 스웰");
+});

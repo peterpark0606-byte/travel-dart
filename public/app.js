@@ -7,7 +7,7 @@ import {
   avg, basicScore, daylightHours, goldenHour, nightsLabel, outfitFor, pickPlanB, pmGrade, rankEntries, round,
   surfDayEval, surfEmoji, surfScore, tripCost, weatherEmoji, wetsuitFor, windDayEval, bestStartDates,
   safetyNotes, surfLevelOk, shortfallEffort, MIN_WAGE,
-  buildItinerary, haversineKm, dartSlices, pickSlice, surfReport, SURF_RANGES, flightHours, tzDiffHours, convertKrw, inRegions,
+  buildItinerary, haversineKm, dartSlices, pickSlice, surfReport, SURF_RANGES, waveBody, waveType, flightHours, tzDiffHours, convertKrw, inRegions,
 } from "./lib/rules.js";
 import { saveCardImage } from "./lib/card-image.js";
 import { parseDestinations } from "./lib/places.js";
@@ -531,26 +531,52 @@ function renderTopCard(result, pick = 0) {
 
 // ---------- 서퍼 리포트: 시간별 파도 막대 + 너울·풍파·방향·물때 (예보 날만) ----------
 function surferReport(top, input) {
-  const [lo, hi] = SURF_RANGES[input.surfLevel];
+  const level = input.surfLevel;
+  const [lo, hi] = SURF_RANGES[level];
   const days = (top.dayEvals ?? []).filter((d) => d.report);
-  if (!days.length) return h("p", { class: "muted small" }, "🌊 서퍼 리포트(너울·물때)는 예보가 있는 날(약 9일 앞)만 나와. 지금은 평년 기록으로 봤어.");
+  if (!days.length) return h("p", { class: "muted small" }, "🌊 서퍼 리포트(파도 종류·물때)는 예보가 있는 날(약 9일 앞)만 나와. 지금은 지난 5년 기록으로 봤어.");
   const max = Math.max(hi, ...days.flatMap((d) => d.hours.map((x) => x.height)));
+  const FACING = { 정면: "해변 정면으로 와서 파도가 잘 들어와", 비스듬: "조금 비스듬히 와. 파도가 살짝 작아질 수 있어", 막힘: "해변 뒤쪽에서 와서 파도가 거의 안 들어올 수 있어" };
+  // 그날 한 줄 판정 (숫자는 위 규칙 그대로, 말만 쉽게)
+  const verdict = (d) => d.window
+    ? `👍 ${level}한테 딱 좋은 날 · ${pad(d.window.from)}~${pad(d.window.to)}시 추천`
+    : d.maxHeight > hi ? `⚠️ ${level}한테는 파도가 커. 구경하거나 강습으로만`
+    : `😴 파도가 작아서 타기 어려워. 롱보드 연습이나 쉬는 날`;
   return h("section", { class: "surf-report", "aria-label": "서퍼 리포트" },
-    h("h3", {}, `🌊 서퍼 리포트 · ${input.surfLevel} 기준 ${lo}~${hi}m`),
+    h("h3", {}, "🌊 서퍼 리포트"),
+    h("p", { class: "muted small" }, `${level} 기준으로 딱 맞는 파도는 ${lo}~${hi}m (${waveBody(lo)}~${waveBody(hi)} 높이)야.`),
     ...days.map((d) => {
       const r = d.report;
+      const type = waveType(r.swellP);
+      const body = waveBody(d.avgHeight);
+      const calm = r.windWaveH != null && r.windWaveH < 0.1;
       return h("div", { class: "sr-day" },
-        h("p", { class: "sr-date" }, shortDate(d.date), d.window ? h("span", { class: "tag real" }, `입수 ${pad(d.window.from)}~${pad(d.window.to)}시`) : h("span", { class: "tag plain" }, "맞는 시간 없음")),
+        h("p", { class: "sr-date" }, shortDate(d.date)),
+        h("p", { class: "sr-verdict" }, verdict(d)),
+        h("p", { class: "sr-line" }, `${body} 높이 (${d.avgHeight}m) · ${type.name}${r.clean ? ` · 면 ${r.clean}` : ""}${d.wind?.label ? ` · ${d.wind.label}` : ""}`),
         h("div", { class: "sr-bars", role: "img", "aria-label": `시간별 파도 ${d.hours.map((x) => `${x.hour}시 ${x.height}m`).join(", ")}` },
-          d.hours.map((x) => h("span", { class: `bar${x.height >= lo && x.height <= hi ? " ok" : x.height > hi ? " big" : ""}`, style: `height:${Math.max(6, (x.height / max) * 100)}%`, title: `${x.hour}시 ${x.height}m` }))),
+          d.hours.map((x) => h("span", { class: `bar${x.height >= lo && x.height <= hi ? " ok" : x.height > hi ? " big" : ""}`, style: `height:${Math.max(6, (x.height / max) * 100)}%`, title: `${x.hour}시 ${x.height}m` },
+            x.hour % 3 === 0 ? h("i", {}, x.height.toFixed(1)) : null))),
         h("div", { class: "sr-hours", "aria-hidden": "true" }, d.hours.map((x) => h("span", {}, x.hour % 3 === 0 ? `${x.hour}시` : ""))),
         h("ul", { class: "sr-facts" },
-          h("li", {}, "너울", h("b", {}, `${r.swellH}m · ${r.swellP}초`), h("span", {}, r.power)),
-          h("li", {}, "너울 방향", h("b", {}, `${r.from}쪽에서`), h("span", {}, r.facing ? `해변 ${r.facing}${r.facing === "막힘" ? " · 작아질 수 있어" : ""}` : "")),
-          h("li", {}, "풍파", h("b", {}, r.windWaveH == null ? "?" : `${r.windWaveH}m`), h("span", {}, r.clean ? `면 ${r.clean}` : "")),
-          h("li", {}, "물때 (낮)", h("b", {}, r.tides.length ? r.tides.map((t) => `${t.kind} ${pad(t.hour)}시`).join(" · ") : "큰 변화 없음"), h("span", {}, r.tideRange != null ? `차이 ${r.tideRange}m` : ""))));
+          h("li", {}, "파도 종류", h("b", {}, `${type.name} · ${r.swellP}초 간격`), h("span", {}, type.desc)),
+          h("li", {}, "어디서 오나", h("b", {}, `${r.from}쪽에서 (${r.swellH}m)`), h("span", {}, r.facing ? FACING[r.facing] : "")),
+          h("li", {}, "파도 면", h("b", {}, calm ? "잔물결 거의 없음" : `잔물결 ${r.windWaveH ?? "?"}m`),
+            h("span", {}, r.clean === "깔끔" ? "물 표면이 매끈해서 타기 편해" : r.clean === "지저분" ? "바람 때문에 물결이 엉켜서 타기 어려워" : "조금 울퉁불퉁하지만 탈 만해")),
+          h("li", {}, "물때 (낮)", h("b", {}, r.tides.length ? r.tides.map((t) => `${t.kind} ${pad(t.hour)}시`).join(" · ") : "큰 변화 없음"),
+            h("span", {}, `바닷물 높이 차이 ${r.tideRange ?? "?"}m. 만조·간조 앞뒤로 파도 모양이 바뀌어`))));
     }),
-    h("p", { class: "muted small" }, "막대 = 06~18시 파도 높이 (초록 = 내 실력에 맞음, 주황 = 큼). 너울 주기가 길수록 힘 있는 파도. 물때는 모델 값이라 현지 물때표와 몇십 분 다를 수 있어."));
+    h("p", { class: "muted small" }, "막대 = 06~18시 시간별 파도 높이 (초록 = 내 실력에 딱, 주황 = 큼, 회색 = 작음). 물때는 모델 값이라 현지 물때표와 몇십 분 다를 수 있어."),
+    h("details", { class: "sr-help" }, h("summary", {}, "서핑 처음이야? 용어 풀이"),
+      h("dl", {},
+        ...[["너울", "멀리 바다에서 바람이 만들어 건너온 파도. 서핑은 주로 이걸 타"],
+          ["주기 (초)", "파도와 파도 사이 시간. 길수록 힘 있고 가지런해 (8초 미만 약함 · 11초 이상 힘 좋음)"],
+          ["잔물결 (풍파)", "해변 근처 바람이 만든 자잘한 물결. 많으면 파도 면이 지저분해져"],
+          ["면이 깔끔하다", "파도 표면이 매끈한 상태. 바다에서 육지로 부는 바람이 약할 때"],
+          ["오프쇼어", "육지에서 바다로 부는 바람. 파도를 세워 줘서 서퍼가 제일 좋아해"],
+          ["만조 · 간조", "바닷물이 가장 찼을 때 · 가장 빠졌을 때. 해변마다 잘 되는 물때가 달라서 현지 샵에 물어보면 좋아"],
+          ["추천 시간", "내 실력에 맞는 파도가 3시간 넘게 이어지는 해 떠 있는 시간"]]
+          .flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))));
 }
 
 // ---------- 여행 준비 체크 (해외): 비행·시차·비자·전압·환율 ----------

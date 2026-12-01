@@ -150,11 +150,32 @@ export function surfReport(hours, facingDeg) {
     // 너울이 해변 정면(±45°)으로 오면 잘 들어오고, 등 뒤(90° 넘게)면 섬·곶에 막혀 작아지기 쉽다
     facing: off == null ? null : off <= 45 ? "정면" : off <= 90 ? "비스듬" : "막힘",
     power: swellP >= 11 ? "힘 좋음" : swellP >= 8 ? "보통" : "약함",
-    windWaveH: ww == null ? null : round(ww, 1),
+    windWaveH: ww == null ? null : round(ww, 2),
     clean: share == null ? null : share >= 0.7 ? "깔끔" : share >= 0.4 ? "보통" : "지저분",
     tides,
     tideRange: ts.length ? round(Math.max(...ts) - Math.min(...ts), 1) : null,
   };
+}
+
+// 파도 높이를 몸 기준으로 (서퍼들이 실제로 쓰는 말: 무릎·허리·가슴…)
+export function waveBody(m) {
+  if (!Number.isFinite(m)) return null;
+  if (m < 0.3) return "발목";
+  if (m < 0.5) return "무릎";
+  if (m < 0.8) return "허리";
+  if (m < 1.1) return "가슴";
+  if (m < 1.4) return "어깨";
+  if (m < 1.8) return "머리";
+  return "머리 위";
+}
+
+// 너울 주기(초) → 어떤 파도인지
+export function waveType(period) {
+  if (!Number.isFinite(period)) return null;
+  if (period < 7) return { name: "바람 파도", desc: "근처 바람이 만든 짧은 파도라 힘이 약하고 모양이 들쭉날쭉해" };
+  if (period < 10) return { name: "보통 너울", desc: "적당히 멀리서 온 파도라 무난하게 탈 만해" };
+  if (period < 13) return { name: "정돈된 너울", desc: "멀리서 온 긴 너울이라 줄(라인)이 가지런하고 밀어 주는 힘이 좋아" };
+  return { name: "그라운드 스웰", desc: "아주 멀리서 온 강한 너울이라 같은 높이여도 훨씬 세. 초보는 조심" };
 }
 
 // ---------- 서핑 바람 판정 ----------
