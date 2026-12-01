@@ -420,3 +420,40 @@ button.ghost.hot { color: #fff; background: var(--pop); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* 추천 10곳: 카드를 누르면 티켓 / 보조 다트 */
+.dart-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
+.dart-bar p { margin: 0; font-size: .88rem; }
+.dart-bar button { min-height: 44px; }
+.dart-bar button[disabled] { opacity: .6; cursor: progress; }
+#dartStage:empty { display: none; }
+#dartStage { margin: 0 0 14px; padding: 8px 0; border: 2px dashed var(--ink); border-radius: 16px; }
+.rank-item { cursor: pointer; transition: transform .12s, box-shadow .12s; }
+.rank-item:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
+.rank-item:focus-visible { outline: 3px solid var(--pop); outline-offset: 2px; }
+.rank-item.selected { box-shadow: 0 0 0 3px var(--pop), var(--shadow); }
+.rank-item.selected .rank-title::after { content: " · 티켓 보는 중"; font-size: .7rem; font-weight: 800; color: var(--pop); }
+.rank-item.top.selected .rank-title::after { color: var(--accent-ink); }
+
+/* 여행 준비 체크 (해외 티켓) */
+.prep { margin-top: 16px; }
+.prep h3 { margin: 0 0 4px; font-size: 1rem; font-weight: 900; }
+.prep .extras { margin-top: 8px; }
+.prep .extras li.wide { grid-column: 1 / -1; }
+.prep .extras li .muted { display: block; margin-top: 2px; }
+
+/* 서퍼 리포트 */
+.surf-report { margin-top: 16px; }
+.surf-report h3 { margin: 0 0 8px; font-size: 1rem; font-weight: 900; }
+.sr-day { padding: 12px; margin-top: 10px; border: 2px solid var(--ink); border-radius: 14px; background: var(--soft); }
+.sr-date { margin: 0 0 8px; font-weight: 900; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sr-bars { display: flex; align-items: flex-end; gap: 3px; height: 56px; }
+.sr-bars .bar { flex: 1; position: relative; background: var(--muted); opacity: .45; border-radius: 3px 3px 0 0; }
+.sr-bars .bar.ok { background: #2fbf71; opacity: 1; }
+.sr-bars .bar.big { background: #ff8a3d; opacity: 1; }
+.sr-hours { display: flex; gap: 3px; margin-top: 3px; }
+.sr-hours span { flex: 1; font-size: .62rem; color: var(--muted); white-space: nowrap; overflow: visible; }
+.sr-facts { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.sr-facts li { font-size: .75rem; color: var(--muted); font-weight: 600; }
+.sr-facts b { display: block; font-size: .9rem; color: var(--ink); font-weight: 900; }
+.sr-facts span { display: block; font-size: .72rem; }

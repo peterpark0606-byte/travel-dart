@@ -7,7 +7,7 @@ import {
   avg, basicScore, daylightHours, goldenHour, nightsLabel, outfitFor, pickPlanB, pmGrade, rankEntries, round,
   surfDayEval, surfEmoji, surfScore, tripCost, weatherEmoji, wetsuitFor, windDayEval, bestStartDates,
   safetyNotes, surfLevelOk, shortfallEffort, MIN_WAGE,
-  buildItinerary, haversineKm,
+  buildItinerary, haversineKm, dartSlices, pickSlice, surfReport, SURF_RANGES, flightHours, tzDiffHours, convertKrw, inRegions,
 } from "./lib/rules.js";
 import { saveCardImage } from "./lib/card-image.js";
 import { parseDestinations } from "./lib/places.js";
@@ -37,7 +37,10 @@ const topCardBox = $("#topCard");
 const submitBtn = form.querySelector("button[type=submit]");
 
 let allPlaces = [];
+let COUNTRY = { regions: {}, tzByPlace: {}, countries: {} }; // data/countries.json
+const REGION_KEYS = ["kr", "jp", "cn", "sea", "eu", "am", "etc"];
 let lastResult = null;
+let pendingPick = null; // 공유 링크의 t= (친구가 고른 곳)을 결과가 나온 뒤 펼친다
 
 // ---------- 작은 DOM 도우미 (글은 늘 textContent로 — 외부 글이 코드로 실행되지 않게) ----------
 function h(tag, attrs = {}, ...children) {
@@ -90,14 +93,19 @@ function fillPlanned() {
   const surf = surfMode.checked;
   const keep = planned.value;
   planned.replaceChildren(h("option", { value: "" }, "없음"));
-  for (const p of allPlaces.filter((p) => p.type === (surf ? "surf" : "city"))) {
-    planned.append(h("option", { value: p.id }, `${p.name}${p.domestic ? "" : " (해외)"}`));
+  // 128곳이라 지역별로 묶고 가나다순으로
+  const list = allPlaces.filter((p) => p.type === (surf ? "surf" : "city"));
+  for (const key of REGION_KEYS) {
+    const ps = list.filter((p) => countryOf(p).region === key).sort((a, b) => a.name.localeCompare(b.name, "ko"));
+    if (ps.length) planned.append(h("optgroup", { label: COUNTRY.regions[key] }, ps.map((p) => h("option", { value: p.id }, p.name))));
   }
+  const rest = list.filter((p) => !REGION_KEYS.includes(countryOf(p).region)); // 나라 정보를 못 읽었을 때
+  planned.append(...rest.map((p) => h("option", { value: p.id }, p.name)));
   planned.value = [...planned.options].some((o) => o.value === keep) ? keep : "";
   // 「언제 갈까?」 장소 목록도 같은 모드로
   const whenPlace = $("#whenPlace");
   const keepWhen = whenPlace.value;
-  whenPlace.replaceChildren(...[...planned.options].slice(1).map((o) => h("option", { value: o.value }, o.textContent)));
+  whenPlace.replaceChildren(...[...planned.children].slice(1).map((n) => n.cloneNode(true)));
   if ([...whenPlace.options].some((o) => o.value === keepWhen)) whenPlace.value = keepWhen;
   $("#whenResult").replaceChildren();
   renderFavs();
@@ -164,7 +172,7 @@ function readInput() {
     budgetKrw: Number(data.get("budget")) * 10000,
     startDate: data.get("startDate"),
     nights: data.get("nights") === "" ? NaN : Number(data.get("nights")), // 빈 칸을 0박으로 착각하지 않게
-    area: data.get("area"),
+    regions: data.getAll("region"),
     styles: surf ? [] : data.getAll("styles"),
     surfLevel: surf ? data.get("surfLevel") : null,
     planned: data.get("planned") || null,
@@ -176,13 +184,14 @@ function validate(input) {
   if (!Number.isFinite(budgetMan) || budgetMan < BUDGET_MIN || budgetMan > BUDGET_MAX) return `예산은 ${BUDGET_MIN}~${BUDGET_MAX}만 원 사이로 넣어 줘!`;
   if (!input.startDate || input.startDate < startDate.min || input.startDate > startDate.max) return "출발일은 오늘부터 1년 안으로 골라 줘!";
   if (!Number.isInteger(input.nights) || input.nights < NIGHTS_MIN || input.nights > NIGHTS_MAX) return `기간은 ${NIGHTS_MIN}~${NIGHTS_MAX}박 사이로 넣어 줘!`;
+  if (input.regions.length === 0) return "어디로 갈지 지역 하나는 골라 줘!";
   if (input.mode === "basic" && input.styles.length === 0) return "여행 스타일 하나는 골라 줘!";
   return null;
 }
 
 // ---------- 링크 공유: 조건을 주소에 담기 (개인정보 없음) ----------
 function inputToParams(input) {
-  const q = new URLSearchParams({ b: input.budgetKrw / 10000, d: input.startDate, n: input.nights, a: input.area });
+  const q = new URLSearchParams({ b: input.budgetKrw / 10000, d: input.startDate, n: input.nights, a: input.regions.join(",") });
   if (input.mode === "surf") { q.set("m", "surf"); q.set("l", input.surfLevel); }
   else q.set("s", input.styles.join(","));
   if (input.planned) q.set("p", input.planned);
@@ -196,7 +205,10 @@ function applyParams(q) {
   startDate.value = q.get("d");
   if (q.has("n")) nightsInput.value = q.get("n");
   const setRadio = (name, v) => { const r = form.querySelector(`input[name=${name}][value="${CSS.escape(v ?? "")}"]`); if (r) r.checked = true; };
-  setRadio("area", q.get("a"));
+  // 예전 링크(a=domestic|overseas|all)도 그대로 열리게
+  const a = q.get("a") ?? "all";
+  const regions = a === "all" ? REGION_KEYS : a === "domestic" ? ["kr"] : a === "overseas" ? REGION_KEYS.slice(1) : a.split(",");
+  form.querySelectorAll("input[name=region]").forEach((c) => { c.checked = regions.includes(c.value); });
   setRadio("surfLevel", q.get("l"));
   if (q.has("s")) {
     const s = q.get("s").split(",");
@@ -204,6 +216,7 @@ function applyParams(q) {
   }
   applyMode();
   if (q.has("p")) planned.value = q.get("p");
+  pendingPick = q.get("t");
   updateNightsLabel();
   return true;
 }
@@ -223,6 +236,8 @@ function buildEntries(places, cond, input, flights) {
           date: d.date, source: d.source, years: d.years, seaTemp: d.seaTemp,
           ...surfDayEval(d.hours, input.surfLevel, light),
           wind: windDayEval(c.windDays?.[i] ?? [], place.beach_facing_deg_est, light),
+          hours: d.hours,
+          report: d.source === "forecast" ? surfReport(d.hours, place.beach_facing_deg_est) : null,
         };
       });
       const s = surfScore(dayEvals);
@@ -261,7 +276,6 @@ function summary(entry) {
   return { rain: round(avg(d.map((x) => x.rainProb))), tMax: round(avg(d.map((x) => x.tMax)), 1) };
 }
 const pad = (n) => String(n).padStart(2, "0");
-const shuffle = (xs) => xs.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
 function windSummary(winds) {
   if (!winds.length) return null;
@@ -287,20 +301,30 @@ function renderRanking(result) {
       ? "날씨·파도 데이터를 하나도 못 가져왔어. 인터넷 연결을 확인하고 잠깐 뒤에 다시 던져 줘!"
       : "이 예산으론 갈 곳이 없어 😭 예산이나 기간을 바꿔 봐!"));
   } else {
+    box.push(h("div", { class: "dart-bar" },
+      h("p", {}, h("b", {}, `추천 ${Math.min(ranked.length, 10)}곳`), " · 카드를 누르면 그곳 티켓·코스·지도가 열려."),
+      h("button", { type: "button", class: "ghost hot", id: "dartBtn", onclick: throwDart }, "🎯 고민되면 다트!")));
+    box.push(h("div", { id: "dartStage" }));
     box.push(h("ol", { class: "rank-list reveal" }, reveal(ranked.slice(0, 10).map((e, i) => {
       const s = summary(e);
       const src = sourceCounts(e);
       const firstDay = surf ? e.dayEvals[0] : e.days[0];
       const icon = surf ? surfEmoji(firstDay, input.surfLevel) : weatherEmoji(firstDay);
-      return h("li", { class: `rank-item${i === 0 ? " top" : ""}` },
+      return h("li", {
+        class: `rank-item${i === 0 ? " top" : ""}${i === (result.pick ?? 0) ? " selected" : ""}`,
+        tabindex: "0", role: "button", "aria-label": `${i + 1}위 ${e.place.name} 티켓 보기`,
+        onclick: (ev) => { if (!ev.target.closest(".star")) selectPlace(i, true); },
+        onkeydown: (ev) => { if ((ev.key === "Enter" || ev.key === " ") && !ev.target.closest(".star")) { ev.preventDefault(); selectPlace(i, true); } },
+      },
         h("span", { class: "medal" }, String(i + 1).padStart(2, "0")),
         h("div", { class: "rank-body" },
-          h("div", { class: "rank-name" }, h("span", { class: "rank-title" }, e.place.name), tag(e.place.domestic ? "국내" : "해외", "plain")),
+          h("div", { class: "rank-name" }, h("span", { class: "rank-title" }, e.place.name), tag(COUNTRY.regions[countryOf(e.place).region] ?? "해외", "plain")),
           h("p", { class: "rank-meta strong" },
             surf
               ? `파도 ${s.wave ?? "?"}m · ${s.period ?? "?"}초 · 맞는 파도 ${s.hours}시간${s.wind ? ` · 바람 ${s.wind.emoji}` : ""}`
               : `강수 ${s.rain ?? "?"}% · 최고 ${s.tMax ?? "?"}°C`,
             e.pm ? ` · 미세먼지 ${e.pm.label}` : ""),
+          e.place.domestic ? null : h("p", { class: "rank-meta" }, `✈ 약 ${flightHours(e.place)}시간 · 시차 ${tzText(e.place, input.startDate)} · ${countryOf(e.place).visa}`),
           h("p", { class: "rank-meta" },
             `1인 ${won(e.cost.total)} `,
             tag(!e.cost.transportReal ? "추정" : e.cost.transportExact ? "항공권 실제" : "항공권 그 달 최저가", e.cost.transportReal ? "real" : "plain"), " ",
@@ -331,6 +355,46 @@ function renderRanking(result) {
     h("p", { class: "muted small" }, "금액은 전부 1인 기준 추정값이야. 해외 교통은 실제 항공권을 가져오면 그 값으로 바뀌어.")));
 
   rankingBox.replaceChildren(...box);
+}
+
+// 목록에서 한 곳 고르기 → 그곳 티켓을 펼치고, 공유 링크에도 담는다
+function selectPlace(i, scroll = false) {
+  const r = lastResult;
+  if (!r?.ranked[i]) return;
+  renderTopCard(r, i);
+  rankingBox.querySelectorAll(".rank-item").forEach((li, j) => li.classList.toggle("selected", j === i));
+  const q = new URLSearchParams(location.search);
+  q.set("t", r.ranked[i].place.id);
+  history.replaceState(null, "", `?${q}`);
+  if (scroll) $("#topCardTitle").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// 보조 다트: 추천 10곳 중 점수가 높을수록 큰 칸 → 확률로 하나 (바로 전 결과는 제외)
+let throwing = false;
+async function throwDart() {
+  const r = lastResult;
+  if (!r || throwing) return;
+  const slices = dartSlices(r.ranked, r.lastDartId);
+  if (!slices.length) return;
+  throwing = true;
+  $("#dartBtn")?.setAttribute("disabled", "");
+  const picked = pickSlice(slices);
+  const board = createDartboard(slices);
+  const stage = $("#dartStage");
+  stage.replaceChildren(board.el);
+  stage.scrollIntoView({ behavior: "smooth", block: "center" });
+  board.setCaption("두구두구…");
+  try {
+    await new Promise((res) => setTimeout(res, 900)); // 판이 도는 걸 잠깐 보여 주고
+    await board.land(picked.name);
+    board.setCaption(`${picked.name}에 꽂혔다! (꽂힐 확률 ${Math.round(picked.p * 100)}%)`);
+    r.lastDartId = picked.id;
+    await new Promise((res) => setTimeout(res, 500));
+    selectPlace(r.ranked.findIndex((e) => e.place.id === picked.id), true);
+  } finally {
+    throwing = false;
+    $("#dartBtn")?.removeAttribute("disabled");
+  }
 }
 
 // 후보 전부 데이터가 없으면 「예산 부족」이 아니라 「데이터를 못 가져옴」
@@ -430,7 +494,7 @@ function renderTopCard(result, pick = 0) {
 
   const mapBox = h("div", { class: "ticket-map", role: "img", "aria-label": `${top.place.name} 주변 지도` });
   const itinBox = h("div", { class: "itinerary", "aria-live": "polite" },
-    h("p", { class: "muted small" }, "AI가 날씨 보고 일정 짜는 중…"),
+    h("p", { class: "muted small" }, "날씨 보고 코스 짜는 중…"),
     h("div", { class: "skeleton" }), h("div", { class: "skeleton", style: "width:80%" }), h("div", { class: "skeleton", style: "width:60%" }));
 
   const lodgingLink = input.nights > 0
@@ -439,7 +503,6 @@ function renderTopCard(result, pick = 0) {
         href: `https://www.booking.com/searchresults.ko.html?${new URLSearchParams({ ss: top.place.name, checkin: input.startDate, checkout: addDays(input.startDate, input.nights), group_adults: "1" })}`,
       }, "숙소 가격")
     : null;
-  const next = ranked.length > 1 ? (pick + 1) % Math.min(ranked.length, 5) : null;
 
   topCardBox.replaceChildren(h("article", { class: "ticket reveal" }, ...reveal([
     head,
@@ -451,12 +514,13 @@ function renderTopCard(result, pick = 0) {
       ...safetyNotes(top.place.note).map((n) => h("p", { class: "notice warn" }, `안전 · ${n} — 바닥이 딱딱해서 넘어지면 다칠 수 있어. 현지 강사에게 꼭 물어봐!`)),
       days,
       extras,
+      surf ? surferReport(top, input) : null,
+      overseas ? prepCheck(top.place, input) : null,
       mapBox,
       h("p", { class: "map-note" }, "지도 © OpenStreetMap · 장소: 위키백과 · 핀 번호 = 코스 순서"),
       itinBox,
       h("div", { class: "actions" },
-        next != null ? h("button", { type: "button", class: "ghost hot wide", onclick: () => { renderTopCard(result, next); topCardBox.scrollIntoView({ behavior: "smooth", block: "start" }); } },
-          `다른 곳에 던지기 → ${ranked[next].place.name}`) : null,
+        ranked.length > 1 ? h("button", { type: "button", class: "ghost hot wide", onclick: throwDart }, "🎯 고민되면 다트 던지기 (추천 10곳 중)") : null,
         lodgingLink,
         h("button", { type: "button", class: "ghost", onclick: shareLink }, "링크 공유"),
         h("button", { type: "button", class: "ghost", onclick: () => saveCardImage(cardData(result)) }, "이미지 저장")),
@@ -465,6 +529,70 @@ function renderTopCard(result, pick = 0) {
   ])));
 
   loadItinerary(top, input, itinBox, mapBox, result);
+}
+
+// ---------- 서퍼 리포트: 시간별 파도 막대 + 너울·풍파·방향·물때 (예보 날만) ----------
+function surferReport(top, input) {
+  const [lo, hi] = SURF_RANGES[input.surfLevel];
+  const days = (top.dayEvals ?? []).filter((d) => d.report);
+  if (!days.length) return h("p", { class: "muted small" }, "🌊 서퍼 리포트(너울·물때)는 예보가 있는 날(약 9일 앞)만 나와. 지금은 평년 기록으로 봤어.");
+  const max = Math.max(hi, ...days.flatMap((d) => d.hours.map((x) => x.height)));
+  return h("section", { class: "surf-report", "aria-label": "서퍼 리포트" },
+    h("h3", {}, `🌊 서퍼 리포트 · ${input.surfLevel} 기준 ${lo}~${hi}m`),
+    ...days.map((d) => {
+      const r = d.report;
+      return h("div", { class: "sr-day" },
+        h("p", { class: "sr-date" }, shortDate(d.date), d.window ? h("span", { class: "tag real" }, `입수 ${pad(d.window.from)}~${pad(d.window.to)}시`) : h("span", { class: "tag plain" }, "맞는 시간 없음")),
+        h("div", { class: "sr-bars", role: "img", "aria-label": `시간별 파도 ${d.hours.map((x) => `${x.hour}시 ${x.height}m`).join(", ")}` },
+          d.hours.map((x) => h("span", { class: `bar${x.height >= lo && x.height <= hi ? " ok" : x.height > hi ? " big" : ""}`, style: `height:${Math.max(6, (x.height / max) * 100)}%`, title: `${x.hour}시 ${x.height}m` }))),
+        h("div", { class: "sr-hours", "aria-hidden": "true" }, d.hours.map((x) => h("span", {}, x.hour % 3 === 0 ? `${x.hour}시` : ""))),
+        h("ul", { class: "sr-facts" },
+          h("li", {}, "너울", h("b", {}, `${r.swellH}m · ${r.swellP}초`), h("span", {}, r.power)),
+          h("li", {}, "너울 방향", h("b", {}, `${r.from}쪽에서`), h("span", {}, r.facing ? `해변 ${r.facing}${r.facing === "막힘" ? " · 작아질 수 있어" : ""}` : "")),
+          h("li", {}, "풍파", h("b", {}, r.windWaveH == null ? "?" : `${r.windWaveH}m`), h("span", {}, r.clean ? `면 ${r.clean}` : "")),
+          h("li", {}, "물때 (낮)", h("b", {}, r.tides.length ? r.tides.map((t) => `${t.kind} ${pad(t.hour)}시`).join(" · ") : "큰 변화 없음"), h("span", {}, r.tideRange != null ? `차이 ${r.tideRange}m` : ""))));
+    }),
+    h("p", { class: "muted small" }, "막대 = 06~18시 파도 높이 (초록 = 내 실력에 맞음, 주황 = 큼). 너울 주기가 길수록 힘 있는 파도. 물때는 모델 값이라 현지 물때표와 몇십 분 다를 수 있어."));
+}
+
+// ---------- 여행 준비 체크 (해외): 비행·시차·비자·전압·환율 ----------
+const countryOf = (place) => COUNTRY.countries[place.country] ?? {};
+function tzText(place, dateISO) {
+  const tz = COUNTRY.tzByPlace[place.id] ?? countryOf(place).tz;
+  if (!tz) return "?";
+  const d = tzDiffHours(tz, dateISO);
+  return d === 0 ? "없음" : `${d > 0 ? "+" : "−"}${Math.abs(d)}시간`;
+}
+
+let ratesPromise = null; // 환율은 한 번만 (open.er-api.com, 키 없음, 하루 한 번 갱신)
+function loadRates() {
+  ratesPromise ??= fetch("https://open.er-api.com/v6/latest/KRW")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j) => (j?.result === "success" ? j : null))
+    .catch(() => null);
+  return ratesPromise;
+}
+
+function prepCheck(place, input) {
+  const c = countryOf(place);
+  const fx = h("b", {}, "불러오는 중…");
+  const daily = place.daily_cost_krw_est;
+  loadRates().then((j) => {
+    const rate = j?.rates?.[c.cur];
+    const v = convertKrw(100000, rate);
+    fx.textContent = v == null ? "환율을 못 가져왔어" : `10만 원 ≈ ${v.toLocaleString("ko-KR")} ${c.cur}`;
+    if (v != null) fx.after(h("span", { class: "muted small" }, `하루 경비(추정) ${won(daily)} ≈ ${convertKrw(daily, rate).toLocaleString("ko-KR")} ${c.cur} · ${new Date(j.time_last_update_unix * 1000).toLocaleDateString("ko-KR")} 기준, 수수료 빼고`));
+  });
+  return h("section", { class: "prep", "aria-label": "여행 준비 체크" },
+    h("h3", {}, `✅ 여행 준비 체크 · ${c.name ?? place.country}`),
+    h("ul", { class: "extras" },
+      h("li", {}, "비행 (직항 기준 추정)", h("b", {}, `약 ${flightHours(place)}시간`)),
+      h("li", {}, `시차 (${shortDate(input.startDate)})`, h("b", {}, tzText(place, input.startDate))),
+      h("li", {}, "비자 (한국 여권)", h("b", {}, c.visa ?? "확인 필요")),
+      h("li", {}, "전압·콘센트", h("b", {}, c.plug ?? "확인 필요")),
+      h("li", { class: "wide" }, "환율 (실시간)", fx)),
+    h("p", { class: "muted small" }, `비자·입국 규정은 자주 바뀌어 (${COUNTRY.asOf ?? ""} 기준 요약). 출발 전에 `,
+      h("a", { href: "https://www.0404.go.kr/", target: "_blank", rel: "noopener noreferrer" }, "외교부 해외안전여행"), "에서 꼭 확인해!"));
 }
 
 function cardData(result) {
@@ -624,7 +752,7 @@ async function findBestDates() {
   }
 }
 
-// 찾은 날짜로 메인 다트 던지기 (원래 가려던 곳도 그 장소로)
+// 찾은 날짜로 다시 추천받기 (원래 가려던 곳도 그 장소로)
 function throwOnDate(place, date) {
   startDate.value = date;
   planned.value = place.id;
@@ -656,19 +784,19 @@ async function loadPlaces() {
   const res = await fetch("data/destinations.csv");
   if (!res.ok) throw serverError("장소 데이터를 못 읽었어");
   allPlaces = parseDestinations(await res.text()).places;
+  const c = await fetch("data/countries.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (c) COUNTRY = c; // 못 읽으면 나라 정보만 빠지고 추천은 그대로
 }
 
 async function run(input) {
   const surf = input.mode === "surf";
   const candidates = allPlaces.filter(
-    (p) => p.type === (surf ? "surf" : "city") && (input.area === "all" || (input.area === "domestic") === p.domestic),
+    (p) => p.type === (surf ? "surf" : "city") && inRegions(p, COUNTRY.countries, input.regions),
   );
   submitBtn.disabled = true;
   submitBtn.classList.add("throwing");
-  const board = createDartboard(shuffle(candidates.map((p) => p.name)));
-  board.setCaption(`${candidates.length}곳의 실제 예보 모으는 중…`);
-  rankingBox.replaceChildren(board.el);
-  rankingBox.scrollIntoView({ behavior: "smooth", block: "center" });
+  rankingBox.replaceChildren(h("div", { class: "loader" }, h("p", {}, `${candidates.length}곳의 실제 예보랑 지난 5년 기록 모으는 중…`), h("div", { class: "progress", role: "progressbar", "aria-label": "불러오는 중" })));
+  rankingBox.scrollIntoView({ behavior: "smooth", block: "start" });
   topCardBox.replaceChildren(h("div", { class: "card glass" }, h("div", { class: "skeleton" }), h("div", { class: "skeleton", style: "width:70%" })));
   try {
     const dates = tripDates(input.startDate, input.nights);
@@ -681,9 +809,10 @@ async function run(input) {
     const { ranked, over, noData } = rankEntries(entries.filter((e) => e.levelOk !== false), input.budgetKrw);
     const planB = input.planned ? pickPlanB(input.planned, entries, ranked, input.budgetKrw) : null;
     lastResult = { input, candidates, entries, unfit, ranked, over, noData, planB, errors: cond.errors, flightNote: flights.note };
-    await board.land(ranked[0]?.place.name);
+    lastResult.pick = Math.max(0, ranked.findIndex((e) => e.place.id === pendingPick));
+    pendingPick = null;
     renderRanking(lastResult);
-    renderTopCard(lastResult);
+    selectPlace(lastResult.pick); // 티켓을 펼치고 공유 링크에도 담는다
     const label = `${surf ? "서핑" : "여행"} ${shortDate(input.startDate)} · ${nightsLabel(input.nights)}${ranked[0] ? ` → ${ranked[0].place.name}` : ""}`;
     addRecent(LS, inputToParams(input).toString(), label);
     renderRecent();

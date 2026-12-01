@@ -1,0 +1,50 @@
+{
+  "asOf": "2026-12",
+  "note": "비자·전압은 한국 여권·한국 가전 기준 요약(추정). 출발 전 외교부 해외안전여행(0404.go.kr)에서 꼭 확인",
+  "regions": {
+    "kr": "국내", "jp": "일본", "cn": "중화권", "sea": "동남아", "eu": "유럽", "am": "미주·대양주", "etc": "중동·기타"
+  },
+  "tzByPlace": {
+    "honolulu": "Pacific/Honolulu", "waikiki": "Pacific/Honolulu", "newyork": "America/New_York",
+    "losangeles": "America/Los_Angeles", "sanfrancisco": "America/Los_Angeles", "lasvegas": "America/Los_Angeles",
+    "huntington": "America/Los_Angeles", "goldcoast": "Australia/Brisbane", "melbourne": "Australia/Melbourne"
+  },
+  "countries": {
+    "KR": { "name": "한국", "region": "kr", "cur": "KRW", "tz": "Asia/Seoul", "visa": "", "plug": "" },
+    "JP": { "name": "일본", "region": "jp", "cur": "JPY", "tz": "Asia/Tokyo", "visa": "90일 무비자", "plug": "110V(100V) · 돼지코 필요" },
+    "CN": { "name": "중국", "region": "cn", "cur": "CNY", "tz": "Asia/Shanghai", "visa": "30일 무비자 (한시 시행 · 꼭 확인)", "plug": "220V · 대부분 그대로" },
+    "TW": { "name": "대만", "region": "cn", "cur": "TWD", "tz": "Asia/Taipei", "visa": "90일 무비자", "plug": "110V · 돼지코 필요" },
+    "HK": { "name": "홍콩", "region": "cn", "cur": "HKD", "tz": "Asia/Hong_Kong", "visa": "90일 무비자", "plug": "220V · G타입 어댑터 필요" },
+    "MO": { "name": "마카오", "region": "cn", "cur": "MOP", "tz": "Asia/Macau", "visa": "90일 무비자", "plug": "220V · G타입 어댑터 필요" },
+    "VN": { "name": "베트남", "region": "sea", "cur": "VND", "tz": "Asia/Ho_Chi_Minh", "visa": "45일 무비자", "plug": "220V · 대부분 그대로" },
+    "TH": { "name": "태국", "region": "sea", "cur": "THB", "tz": "Asia/Bangkok", "visa": "무비자 (기간·입국 신고 꼭 확인)", "plug": "220V · 대부분 그대로" },
+    "PH": { "name": "필리핀", "region": "sea", "cur": "PHP", "tz": "Asia/Manila", "visa": "30일 무비자 · 전자 입국신고", "plug": "220V · 돼지코 필요" },
+    "MY": { "name": "말레이시아", "region": "sea", "cur": "MYR", "tz": "Asia/Kuala_Lumpur", "visa": "90일 무비자 · 전자 입국카드", "plug": "240V · G타입 어댑터 필요" },
+    "SG": { "name": "싱가포르", "region": "sea", "cur": "SGD", "tz": "Asia/Singapore", "visa": "90일 무비자 · 전자 입국카드", "plug": "230V · G타입 어댑터 필요" },
+    "ID": { "name": "인도네시아", "region": "sea", "cur": "IDR", "tz": "Asia/Makassar", "visa": "도착비자 필요 (온라인 e-VOA 가능)", "plug": "230V · 그대로" },
+    "KH": { "name": "캄보디아", "region": "sea", "cur": "USD", "tz": "Asia/Phnom_Penh", "visa": "비자 필요 (e-비자·도착비자)", "plug": "230V · 대부분 그대로" },
+    "LA": { "name": "라오스", "region": "sea", "cur": "LAK", "tz": "Asia/Vientiane", "visa": "무비자 (기간 꼭 확인)", "plug": "230V · 대부분 그대로" },
+    "LK": { "name": "스리랑카", "region": "etc", "cur": "LKR", "tz": "Asia/Colombo", "visa": "전자여행허가(ETA) 필요", "plug": "230V · 어댑터 챙기기" },
+    "FR": { "name": "프랑스", "region": "eu", "cur": "EUR", "tz": "Europe/Paris", "visa": "솅겐 90일 무비자", "plug": "230V · 그대로" },
+    "GB": { "name": "영국", "region": "eu", "cur": "GBP", "tz": "Europe/London", "visa": "6개월 무비자 · 전자여행허가(ETA) 필요", "plug": "230V · G타입 어댑터 필요" },
+    "ES": { "name": "스페인", "region": "eu", "cur": "EUR", "tz": "Europe/Madrid", "visa": "솅겐 90일 무비자", "plug": "230V · 그대로" },
+    "IT": { "name": "이탈리아", "region": "eu", "cur": "EUR", "tz": "Europe/Rome", "visa": "솅겐 90일 무비자", "plug": "230V · 대부분 그대로" },
+    "CZ": { "name": "체코", "region": "eu", "cur": "CZK", "tz": "Europe/Prague", "visa": "솅겐 90일 무비자", "plug": "230V · 그대로" },
+    "AT": { "name": "오스트리아", "region": "eu", "cur": "EUR", "tz": "Europe/Vienna", "visa": "솅겐 90일 무비자", "plug": "230V · 그대로" },
+    "PT": { "name": "포르투갈", "region": "eu", "cur": "EUR", "tz": "Europe/Lisbon", "visa": "솅겐 90일 무비자", "plug": "230V · 그대로" },
+    "NL": { "name": "네덜란드", "region": "eu", "cur": "EUR", "tz": "Europe/Amsterdam", "visa": "솅겐 90일 무비자", "plug": "230V · 그대로" },
+    "CH": { "name": "스위스", "region": "eu", "cur": "CHF", "tz": "Europe/Zurich", "visa": "솅겐 90일 무비자", "plug": "230V · J타입 어댑터 필요" },
+    "HU": { "name": "헝가리", "region": "eu", "cur": "HUF", "tz": "Europe/Budapest", "visa": "솅겐 90일 무비자", "plug": "230V · 그대로" },
+    "DE": { "name": "독일", "region": "eu", "cur": "EUR", "tz": "Europe/Berlin", "visa": "솅겐 90일 무비자", "plug": "230V · 그대로" },
+    "TR": { "name": "튀르키예", "region": "etc", "cur": "TRY", "tz": "Europe/Istanbul", "visa": "90일 무비자", "plug": "230V · 그대로" },
+    "AE": { "name": "아랍에미리트", "region": "etc", "cur": "AED", "tz": "Asia/Dubai", "visa": "90일 무비자", "plug": "230V · G타입 어댑터 필요" },
+    "MA": { "name": "모로코", "region": "etc", "cur": "MAD", "tz": "Africa/Casablanca", "visa": "90일 무비자", "plug": "220V · 그대로" },
+    "US": { "name": "미국", "region": "am", "cur": "USD", "tz": "America/New_York", "visa": "전자여행허가(ESTA) 필요", "plug": "120V · 돼지코 필요" },
+    "GU": { "name": "괌", "region": "am", "cur": "USD", "tz": "Pacific/Guam", "visa": "ESTA 또는 괌 무비자 입국", "plug": "120V · 돼지코 필요" },
+    "MP": { "name": "사이판", "region": "am", "cur": "USD", "tz": "Pacific/Saipan", "visa": "ESTA 또는 사이판 무비자 입국", "plug": "120V · 돼지코 필요" },
+    "CA": { "name": "캐나다", "region": "am", "cur": "CAD", "tz": "America/Vancouver", "visa": "전자여행허가(eTA) 필요", "plug": "120V · 돼지코 필요" },
+    "MX": { "name": "멕시코", "region": "am", "cur": "MXN", "tz": "America/Cancun", "visa": "무비자 (기간 꼭 확인)", "plug": "127V · 돼지코 필요" },
+    "AU": { "name": "호주", "region": "am", "cur": "AUD", "tz": "Australia/Sydney", "visa": "전자여행허가(ETA) 필요", "plug": "230V · I타입 어댑터 필요" },
+    "NZ": { "name": "뉴질랜드", "region": "am", "cur": "NZD", "tz": "Pacific/Auckland", "visa": "전자여행허가(NZeTA) 필요", "plug": "230V · I타입 어댑터 필요" }
+  }
+}

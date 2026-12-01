@@ -301,3 +301,41 @@ test("규칙 기반 일정: 근처 실제 장소를 넣고, 같은 곳은 두 �
   assert.equal(surf.days[0].items[0].text, "해운대해수욕장에서 09~12시 서핑");
   assert.deepEqual(surf.days[0].items[0].poi, pois.beach[0]);
 });
+
+test("다트: 추천 10곳 안에서 점수² 비율 확률, 전에 꽂힌 곳 제외, 고정 rand로 결과 확인", async () => {
+  const { dartSlices, pickSlice } = await import("../public/lib/rules.js");
+  const e = (id, score) => ({ place: { id, name: id.toUpperCase() }, score });
+  const ranked = [e("a", 90), e("b", 60), e("c", 30)];
+  const s = dartSlices(ranked);
+  // 8100 : 3600 : 900 → 합 12600
+  assert.ok(Math.abs(s[0].p - 8100 / 12600) < 1e-9);
+  assert.ok(Math.abs(s.reduce((a, x) => a + x.p, 0) - 1) < 1e-9);
+  assert.equal(pickSlice(s, 0).id, "a");
+  assert.equal(pickSlice(s, 0.7).id, "b"); // 0.643 넘음
+  assert.equal(pickSlice(s, 0.99).id, "c");
+  assert.deepEqual(dartSlices(ranked, "a").map((x) => x.id), ["b", "c"]);
+  const many = Array.from({ length: 14 }, (_, i) => e(`p${i}`, 50));
+  assert.equal(dartSlices(many).length, 10);
+  assert.equal(pickSlice([], 0.5), null);
+  // 실제 확률이 고르게 나오는지 (1위만 나오지 않음)
+  const hits = new Set(Array.from({ length: 300 }, () => pickSlice(s).id));
+  assert.ok(hits.size >= 2);
+});
+
+test("서퍼 리포트: 너울 방향(벡터 평균)·정면 판정·깔끔도·물때", async () => {
+  const { surfReport, compass } = await import("../public/lib/rules.js");
+  const tide = [0.1, 0.4, 0.6, 0.4, 0.1, -0.2, -0.4, -0.2, 0.0];
+  const hours = tide.map((t, i) => ({ hour: 6 + i, swellH: 1.2, swellP: 12, swellDir: i % 2 ? 350 : 10, windWaveH: 0.2, tide: t }));
+  const r = surfReport(hours, 0);
+  assert.ok(r.dir <= 2, `${r.dir}`); // 10°×5, 350°×4 → 0° 근처 (산술 평균이면 180°)
+  assert.equal(r.from, "북");
+  assert.equal(r.facing, "정면");
+  assert.equal(r.power, "힘 좋음");
+  assert.equal(r.clean, "깔끔");
+  assert.deepEqual(r.tides, [{ hour: 8, kind: "만조" }, { hour: 12, kind: "간조" }]);
+  assert.equal(r.tideRange, 1);
+  assert.equal(surfReport(hours, 180).facing, "막힘");
+  assert.equal(surfReport(hours.map((h) => ({ ...h, windWaveH: 2 })), 0).clean, "지저분");
+  assert.equal(surfReport([{ hour: 6, swellH: null }], 0), null);
+  assert.equal(compass(225), "남서");
+});

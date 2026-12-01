@@ -9,7 +9,7 @@
   <!-- 단톡방에 링크를 붙이면 보이는 미리보기 -->
   <meta property="og:type" content="website">
   <meta property="og:title" content="여행 다트 — 그날, 어디로 떠날까?">
-  <meta property="og:description" content="예산·날짜만 넣으면 실제 예보로 가기 좋은 곳 순위와 일정 카드를 만들어 줘요. 서핑 모드는 파도와 바람으로.">
+  <meta property="og:description" content="예산·날짜만 넣어. 128곳 실제 예보로 갈 만한 곳 10곳 골라 주고 비자·환율·코스까지. 서퍼용 너울·물때 리포트도 있음.">
   <!-- 이미지·주소는 배포할 때 GitHub Actions(.github/workflows/pages.yml)가 전체 주소로 바꿔 넣는다 -->
   <meta property="og:image" content="og.png">
   <meta property="og:image:width" content="1200">
@@ -45,13 +45,13 @@
       <a class="toplink" href="about.html">이용 안내</a>
     </nav>
 
-    <div class="marquee" aria-hidden="true"><div class="track"><span>✦ 실시간 예보</span><span>✦ 지난 5년 기록</span><span>✦ AI 일정</span><span>✦ 서핑 모드</span><span>✦ 플랜 B</span><span>✦ 예산 맞춤</span><span>✦ 실시간 예보</span><span>✦ 지난 5년 기록</span><span>✦ AI 일정</span><span>✦ 서핑 모드</span><span>✦ 플랜 B</span><span>✦ 예산 맞춤</span></div></div>
+    <div class="marquee" aria-hidden="true"><div class="track"><span>✦ 실시간 예보</span><span>✦ 지난 5년 기록</span><span>✦ 여행지 128곳</span><span>✦ 서핑 모드</span><span>✦ 플랜 B</span><span>✦ 예산 맞춤</span><span>✦ 실시간 예보</span><span>✦ 지난 5년 기록</span><span>✦ 여행지 128곳</span><span>✦ 서핑 모드</span><span>✦ 플랜 B</span><span>✦ 예산 맞춤</span></div></div>
 
     <header class="hero">
       <p class="sticker" aria-hidden="true">진짜 예보<br>기반!</p>
-      <p class="eyebrow">REAL FORECAST · 5Y DATA · AI PLAN</p>
+      <p class="eyebrow">REAL FORECAST · 5Y DATA · 128 SPOTS</p>
       <h1>이번엔 어디에<br><em>꽂힐까?</em></h1>
-      <p class="tagline">예산이랑 날짜만 넣어. 날씨 제일 좋은 곳에 다트 꽂아 주고, 경비랑 일정까지 정리해 줄게.</p>
+      <p class="tagline">예산이랑 날짜만 넣어. 그날 날씨 좋은 곳 10곳 골라 주고, 고민되면 다트로 정해 줄게.</p>
       <button type="button" class="install" id="installBtn" hidden>앱으로 설치하기</button>
       <p class="install-hint muted small" id="iosHint" hidden>아이폰은 공유 버튼 → <b>홈 화면에 추가</b>하면 앱처럼 쓸 수 있어.</p>
     </header>
@@ -96,11 +96,15 @@
       </div>
 
       <fieldset class="field">
-        <legend class="label">어디까지</legend>
-        <div class="segmented">
-          <label><input type="radio" name="area" value="domestic"><span>국내</span></label>
-          <label><input type="radio" name="area" value="overseas"><span>해외</span></label>
-          <label><input type="radio" name="area" value="all" checked><span>모두</span></label>
+        <legend class="label">어디로 <small class="muted">여러 개 가능</small></legend>
+        <div class="pills" id="regionPills">
+          <label><input type="checkbox" name="region" value="kr" checked><span>국내</span></label>
+          <label><input type="checkbox" name="region" value="jp" checked><span>일본</span></label>
+          <label><input type="checkbox" name="region" value="cn" checked><span>중화권</span></label>
+          <label><input type="checkbox" name="region" value="sea" checked><span>동남아</span></label>
+          <label><input type="checkbox" name="region" value="eu" checked><span>유럽</span></label>
+          <label><input type="checkbox" name="region" value="am" checked><span>미주·대양주</span></label>
+          <label><input type="checkbox" name="region" value="etc" checked><span>중동·기타</span></label>
         </div>
       </fieldset>
 
@@ -131,13 +135,13 @@
       </label>
 
       <p class="error" id="formError" role="alert" hidden></p>
-      <button type="submit" class="primary">다트 던지기 <span aria-hidden="true">↗</span></button>
+      <button type="submit" class="primary">10곳 추천받기 <span aria-hidden="true">↗</span></button>
     </form>
 
     <section class="result" aria-labelledby="rankingTitle">
       <h2 id="rankingTitle"><span class="sec-no">01</span>여기 어때?</h2>
       <div class="card" id="ranking" aria-live="polite">
-        <p class="placeholder">조건을 고르고 <b>다트 던지기</b>를 누르면 순위가 나와!</p>
+        <p class="placeholder">조건을 고르고 <b>10곳 추천받기</b>를 누르면 추천 10곳이 나와!</p>
       </div>
     </section>
 

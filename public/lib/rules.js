@@ -121,6 +121,42 @@ export function surfDayEval(hours, level, daylight = SURF_HOURS) {
   };
 }
 
+// ---------- 서퍼 리포트 (예보 날만): 너울·풍파·방향·물때 ----------
+const COMPASS = ["북", "북동", "동", "남동", "남", "남서", "서", "북서"];
+export const compass = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+
+// hours = [{hour, swellH, swellP, swellDir, windWaveH, tide}] (낮 시간), facingDeg = 해변이 바라보는 방향(추정)
+export function surfReport(hours, facingDeg) {
+  const sw = hours.filter((h) => Number.isFinite(h.swellH) && Number.isFinite(h.swellP) && Number.isFinite(h.swellDir));
+  if (!sw.length) return null;
+  const swellH = round(avg(sw.map((h) => h.swellH)), 1);
+  const swellP = round(avg(sw.map((h) => h.swellP)), 0);
+  // 방향은 평균 내면 359°와 1°가 180°가 되므로 벡터로 평균
+  const rad = (d) => (d * Math.PI) / 180;
+  const dir = Math.round(((Math.atan2(sw.reduce((a, h) => a + Math.sin(rad(h.swellDir)), 0), sw.reduce((a, h) => a + Math.cos(rad(h.swellDir)), 0)) * 180) / Math.PI + 360) % 360);
+  const off = Number.isFinite(facingDeg) ? angleDiff(dir, facingDeg) : null;
+  const ww = avg(hours.map((h) => h.windWaveH).filter(Number.isFinite));
+  const share = ww == null ? null : swellH / (swellH + ww || 1);
+  const tideRows = hours.filter((h) => Number.isFinite(h.tide)).sort((a, b) => a.hour - b.hour);
+  const tides = [];
+  for (let i = 1; i < tideRows.length - 1; i++) {
+    const [a, b, c] = [tideRows[i - 1].tide, tideRows[i].tide, tideRows[i + 1].tide];
+    if (b > a && b >= c) tides.push({ hour: tideRows[i].hour, kind: "만조" });
+    else if (b < a && b <= c) tides.push({ hour: tideRows[i].hour, kind: "간조" });
+  }
+  const ts = tideRows.map((h) => h.tide);
+  return {
+    swellH, swellP, dir, from: compass(dir),
+    // 너울이 해변 정면(±45°)으로 오면 잘 들어오고, 등 뒤(90° 넘게)면 섬·곶에 막혀 작아지기 쉽다
+    facing: off == null ? null : off <= 45 ? "정면" : off <= 90 ? "비스듬" : "막힘",
+    power: swellP >= 11 ? "힘 좋음" : swellP >= 8 ? "보통" : "약함",
+    windWaveH: ww == null ? null : round(ww, 1),
+    clean: share == null ? null : share >= 0.7 ? "깔끔" : share >= 0.4 ? "보통" : "지저분",
+    tides,
+    tideRange: ts.length ? round(Math.max(...ts) - Math.min(...ts), 1) : null,
+  };
+}
+
 // ---------- 서핑 바람 판정 ----------
 // 바람 방향은 「불어오는」 방위. 해변이 바다 쪽 facing을 보고 있으면
 // 육지에서 바다로 부는 오프쇼어 = facing+180에서 불어옴 → 파도 면이 깨끗함
@@ -418,4 +454,55 @@ export function buildItinerary({ name, dates, days, surfDays = null, styles = []
     caution: rainyDays ? `비 오는 날이 ${rainyDays}일 있어서 그날은 실내 위주로 짰어.` : "",
     budget: [],
   };
+}
+
+// ---------- 다트 (보조): 추천 목록 중 확률로 하나 ----------
+// 점수가 높을수록 칸이 크다(확률 ∝ 점수²). 바로 전에 꽂힌 곳은 빼서 다시 던지면 늘 새 곳
+export const DART_POOL = 10;
+export function dartSlices(ranked, excludeId = null) {
+  const pool = ranked.slice(0, DART_POOL).filter((e) => e.place.id !== excludeId);
+  const w = pool.map((e) => Math.max(1, e.score) ** 2);
+  const total = w.reduce((a, b) => a + b, 0);
+  return pool.map((e, i) => ({ id: e.place.id, name: e.place.name, p: total ? w[i] / total : 0 }));
+}
+
+// rand: 0 이상 1 미만 (테스트에서는 고정값)
+export function pickSlice(slices, rand = Math.random()) {
+  let acc = 0;
+  for (const s of slices) {
+    acc += s.p;
+    if (rand < acc) return s;
+  }
+  return slices.at(-1) ?? null;
+}
+
+// ---------- 여행 준비 체크 (나라 정보) ----------
+const ICN = { lat: 37.46, lon: 126.44 };
+// 인천에서 직항으로 대략 몇 시간 — 거리 ÷ 750km/h + 이착륙 30분 (추정)
+export function flightHours(place) {
+  return Math.round((haversineKm(ICN, place) / 750 + 0.5) * 2) / 2;
+}
+
+// 그 날짜에 한국보다 몇 시간 빠른지(+) 느린지(−). 서머타임 반영 (Intl)
+export function tzDiffHours(tz, dateISO) {
+  const off = (zone) => {
+    const s = new Intl.DateTimeFormat("en", { timeZone: zone, timeZoneName: "longOffset" })
+      .formatToParts(new Date(`${dateISO}T12:00:00Z`)).find((p) => p.type === "timeZoneName").value; // "GMT+09:00" / "GMT"
+    const m = s.match(/([+-])(\d{2}):(\d{2})/);
+    return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) + Number(m[3]) / 60) : 0;
+  };
+  return off(tz) - off("Asia/Seoul");
+}
+
+// 1원당 환율(rate)로 원화 → 현지 돈. 큰 수는 읽기 쉽게 반올림
+export function convertKrw(krw, rate) {
+  if (!Number.isFinite(rate) || rate <= 0) return null;
+  const v = krw * rate;
+  const digits = Math.max(0, Math.floor(Math.log10(v)) - 1); // 앞 두 자리만 남김
+  return Math.round(v / 10 ** digits) * 10 ** digits;
+}
+
+// 고른 지역(kr, jp …)에 맞는 곳인지. 지역을 하나도 안 고르면 전부
+export function inRegions(place, countries, regions) {
+  return !regions.length || regions.includes(countries[place.country]?.region);
 }

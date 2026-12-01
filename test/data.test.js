@@ -28,10 +28,10 @@ test("평년 연도: 기록이 다 쌓인 해만 최근 5개", () => {
   assert.deepEqual(climateYearOffsets("2027-12-20", "2027-12-21", "2026-12-01"), [2, 3, 4, 5, 6]);
 });
 
-test("장소 CSV 36행이 모두 검사를 통과", () => {
+test("장소 CSV 128행이 모두 검사를 통과", () => {
   assert.equal(skipped.length, 0);
-  assert.equal(places.length, 36);
-  assert.equal(places.filter((p) => p.type === "surf").length, 14);
+  assert.equal(places.length, 128);
+  assert.equal(places.filter((p) => p.type === "surf").length, 29);
   assert.equal(places.filter((p) => !p.domestic).every((p) => p.airport), true);
   const jukdo = places.find((p) => p.id === "yangyang_jukdo");
   assert.deepEqual(jukdo.surf_level, ["초보", "중급"]);

@@ -21,6 +21,7 @@
 | `public/lib/dates.js`, `card-image.js` | 날짜 도우미, 카드 이미지 |
 | `public/lib/poi.js`, `data/pois.json`, `scripts/build-pois.mjs` | 근처 여행지 걸러내기·지도 링크 / 미리 모은 장소 데이터 / 다시 모으기(`npm run pois`) |
 | `public/lib/dartboard.js` | 다트판 애니메이션 |
+| `public/data/countries.json` | 나라별 지역·통화·시간대·비자·전압 (요약, 기준 시점 `asOf`). 새 나라를 CSV에 넣으면 여기도 추가 (테스트가 확인) |
 | `public/lib/store.js` | 최근 검색·즐겨찾기 (localStorage, 실패해도 멈추지 않게) |
 | `public/og.png` | 링크 미리보기 이미지. 첫 화면(`/`)은 서버를 거쳐 og 주소가 전체 주소로 바뀜(`run_worker_first`) |
 | `public/manifest.webmanifest`, `sw.js`, `icons/` | 앱 설치(PWA). sw.js는 화면 파일만 네트워크 우선으로 저장, `/api`와 예보는 저장 안 함. 화면 파일을 추가하면 `SHELL` 목록에도 추가 |
@@ -34,7 +35,7 @@
 - **배포 방식: GitHub Pages (수업 기준 「화면만 있는 페이지」).** 서버가 없으니 키도 없음 — AI 일정 대신 규칙 기반 일정(`buildItinerary`), 항공권은 추정값
 - 주소는 모두 **상대 경로**로 (`/`로 시작하면 Pages의 `/저장소이름/` 아래에서 깨짐)
 - 내 PC 실행: `npm run dev` → http://localhost:8787 (같은 와이파이 휴대폰: http://PC의IP:8787)
-- 공유 링크 형식: `?b=예산(만원)&d=출발일&n=박&a=domestic|overseas|all&s=스타일,…` / 서핑 `&m=surf&l=초보` / 플랜 B `&p=장소id`
+- 공유 링크 형식: `?b=예산(만원)&d=출발일&n=박&a=지역,…(kr,jp,cn,sea,eu,am,etc · 예전 domestic|overseas|all도 됨)&s=스타일,…` / 서핑 `&m=surf&l=초보` / 플랜 B `&p=장소id`
 
 ## 늘 지킬 것
 

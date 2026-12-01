@@ -15,6 +15,8 @@ export const AIR_FORECAST_DAYS = 5;
 
 const DAILY_WEATHER = "temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset";
 const MARINE_HOURLY = "wave_height,wave_period,sea_surface_temperature";
+// 예보 날만: 너울·풍파 나눠 보기, 너울 방향, 물때(해수면 높이, 조석 포함)
+const MARINE_DETAIL = `${MARINE_HOURLY},swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,sea_level_height_msl`;
 
 function buildUrl(base, places, params) {
   const q = new URLSearchParams({
@@ -160,12 +162,14 @@ async function loadMarine(places, dates, todayISO, fetchFn, errors) {
         height: h.wave_height[i],
         period: h.wave_period[i],
         sst: h.sea_surface_temperature[i],
+        swellH: h.swell_wave_height?.[i], swellP: h.swell_wave_period?.[i], swellDir: h.swell_wave_direction?.[i],
+        windWaveH: h.wind_wave_height?.[i], tide: h.sea_level_height_msl?.[i],
       }));
 
   if (fcDates.length) {
     try {
       const res = await getJson(
-        buildUrl(API.marine, places, { hourly: MARINE_HOURLY, start_date: fcDates[0], end_date: fcDates.at(-1) }),
+        buildUrl(API.marine, places, { hourly: MARINE_DETAIL, start_date: fcDates[0], end_date: fcDates.at(-1) }),
         fetchFn,
       );
       res.forEach((r, pi) => {
