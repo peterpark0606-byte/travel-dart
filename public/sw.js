@@ -2,7 +2,7 @@
 // 화면 파일: 네트워크 먼저(늘 최신), 안 되면 저장해 둔 것. 예보는 다른 주소라 저장하지 않는다(늘 실제 데이터).
 // 주소는 모두 상대 경로 — GitHub Pages의 하위 폴더(/저장소이름/)에서도 동작
 
-const CACHE = "travel-dart-v16";
+const CACHE = "travel-dart-v18";
 const SHELL = [
   "./", "about.html", "style.css", "app.js", "manifest.webmanifest", "data/destinations.csv",
   "lib/rules.js", "lib/dates.js", "lib/conditions.js", "lib/card-image.js", "lib/store.js", "lib/places.js", "lib/poi.js", "lib/dartboard.js", "data/pois.json", "data/countries.json",

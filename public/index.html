@@ -96,6 +96,15 @@
       </div>
 
       <fieldset class="field">
+        <legend class="label">어떤 모드로 갈래 <small class="muted">숙소·밥값이 달라져</small></legend>
+        <div class="segmented">
+          <label><input type="radio" name="tier" value="save"><span>💸 최저가 <small>찜질방·게하·캡슐</small></span></label>
+          <label><input type="radio" name="tier" value="normal" checked><span>🏠 중산층 <small>모텔·비즈니스</small></span></label>
+          <label><input type="radio" name="tier" value="flex"><span>🥂 엘레강스 상류층 <small>5성급·리조트</small></span></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="field">
         <legend class="label">어디로 <small class="muted">안 고르면 전부 · 여러 개 가능</small></legend>
         <div class="pills" id="regionPills">
           <label><input type="checkbox" name="region" value="kr"><span>국내</span></label>

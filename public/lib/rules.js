@@ -285,11 +285,27 @@ export function goldenHour(sunriseISO, sunsetISO) {
 // ---------- 경비 ----------
 
 // flight: {price, label} 이면 실제 항공권, 없으면 추정 교통비
-export function tripCost(place, nights, { surf = false, flight = null } = {}) {
+// 여행 예산 스타일: CSV 숙소·경비는 「보통」(모텔·비즈니스 호텔, 식당 위주) 기준 추정값
+// 최저가 = 찜질방·게스트하우스·캡슐호텔·호스텔 도미토리(약 30%) + 편의점·시장 위주(60%)
+// 상류층 = 5성급·리조트(약 2.5배) + 레스토랑(2배)
+export const TIERS = {
+  save: { label: "최저가", lodging: 0.3, daily: 0.6 },
+  normal: { label: "중산층", lodging: 1, daily: 1 },
+  flex: { label: "상류층", lodging: 2.5, daily: 2 },
+};
+export function lodgingKind(tier, country) {
+  if (tier === "save") return country === "KR" ? "찜질방·게하" : country === "JP" ? "캡슐호텔·게하" : "호스텔·게하";
+  if (tier === "flex") return "5성급·리조트";
+  return country === "KR" ? "모텔·비즈니스 호텔" : "비즈니스 호텔";
+}
+const won1000 = (x) => Math.round(x / 1000) * 1000;
+
+export function tripCost(place, nights, { surf = false, flight = null, tier = "normal" } = {}) {
   const days = nights + 1;
+  const t = TIERS[tier] ?? TIERS.normal;
   const transport = flight?.price ?? place.transport_roundtrip_krw_est;
-  const lodging = place.lodging_per_night_krw_est * nights;
-  const daily = place.daily_cost_krw_est * days;
+  const lodging = won1000(place.lodging_per_night_krw_est * t.lodging) * nights;
+  const daily = won1000(place.daily_cost_krw_est * t.daily) * days;
   const rental = surf ? (place.surf_rental_per_day_krw_est ?? 0) * days : 0;
   return {
     transport,

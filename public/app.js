@@ -7,11 +7,11 @@ import {
   avg, basicScore, daylightHours, goldenHour, nightsLabel, outfitFor, pickPlanB, pmGrade, rankEntries, round,
   surfDayEval, surfEmoji, surfScore, tripCost, weatherEmoji, wetsuitFor, windDayEval, bestStartDates,
   safetyNotes, surfLevelOk, shortfallEffort, MIN_WAGE,
-  buildItinerary, haversineKm, dartSlices, pickSlice, surfReport, SURF_RANGES, waveBody, waveType, flightHours, tzDiffHours, convertKrw, inRegions,
+  buildItinerary, haversineKm, dartSlices, pickSlice, surfReport, SURF_RANGES, TIERS, lodgingKind, waveBody, waveType, flightHours, tzDiffHours, convertKrw, inRegions,
 } from "./lib/rules.js";
 import { saveCardImage } from "./lib/card-image.js";
 import { parseDestinations } from "./lib/places.js";
-import { mapLink } from "./lib/poi.js";
+import { mapLink, bookingLinks } from "./lib/poi.js";
 import { createDartboard } from "./lib/dartboard.js";
 import { addRecent, clearRecent, getFavorites, getRecent, isFavorite, toggleFavorite } from "./lib/store.js";
 
@@ -173,6 +173,7 @@ function readInput() {
     startDate: data.get("startDate"),
     nights: data.get("nights") === "" ? NaN : Number(data.get("nights")), // 빈 칸을 0박으로 착각하지 않게
     regions: data.getAll("region"),
+    tier: TIERS[data.get("tier")] ? data.get("tier") : "normal",
     styles: surf ? [] : data.getAll("styles"),
     surfLevel: surf ? data.get("surfLevel") : null,
     planned: data.get("planned") || null,
@@ -193,6 +194,7 @@ function inputToParams(input) {
   if (input.mode === "surf") { q.set("m", "surf"); q.set("l", input.surfLevel); }
   else q.set("s", input.styles.join(","));
   if (input.planned) q.set("p", input.planned);
+  if (input.tier !== "normal") q.set("c", input.tier);
   return q;
 }
 
@@ -208,6 +210,7 @@ function applyParams(q) {
   const regions = a === "all" ? [] : a === "domestic" ? ["kr"] : a === "overseas" ? REGION_KEYS.slice(1) : a.split(",");
   form.querySelectorAll("input[name=region]").forEach((c) => { c.checked = regions.includes(c.value); });
   setRadio("surfLevel", q.get("l"));
+  setRadio("tier", q.get("c") ?? "normal");
   if (q.has("s")) {
     const s = q.get("s").split(",");
     form.querySelectorAll("input[name=styles]").forEach((c) => { c.checked = s.includes(c.value); });
@@ -245,7 +248,7 @@ function buildEntries(places, cond, input, flights) {
     }
     const flight = place.domestic ? null : flights[place.airport] ?? null;
     const levelOk = surf ? surfLevelOk(place, input.surfLevel) : true;
-    return { place, score, levelOk, cost: tripCost(place, input.nights, { surf, flight }), days: c.days, dayEvals, pm, air: c.air };
+    return { place, score, levelOk, cost: tripCost(place, input.nights, { surf, flight, tier: input.tier }), days: c.days, dayEvals, pm, air: c.air };
   });
 }
 
@@ -298,6 +301,7 @@ function renderRanking(result) {
     box.push(h("p", { class: "notice" }, allNoData(result)
       ? "날씨·파도 데이터를 하나도 못 가져왔어. 인터넷 연결을 확인하고 잠깐 뒤에 다시 던져 줘!"
       : "이 예산으론 갈 곳이 없어 😭 예산이나 기간을 바꿔 봐!"));
+    if (!allNoData(result)) box.push(saveTip(input));
   } else {
     box.push(h("div", { class: "dart-bar" },
       h("p", {}, h("b", {}, `추천 ${Math.min(ranked.length, 10)}곳`), " · 카드를 누르면 그곳 티켓·코스·지도가 열려."),
@@ -333,7 +337,7 @@ function renderRanking(result) {
     }))));
   }
 
-  if (over) box.push(h("div", { class: "notice" }, h("p", {}, `${won(over.short)}만 더 있으면 ${over.place.name}(${over.score}점)도 갈 수 있어!`), effortLine(over.short)));
+  if (over) box.push(h("div", { class: "notice" }, h("p", {}, `${won(over.short)}만 더 있으면 ${over.place.name}(${over.score}점)도 갈 수 있어!`), effortLine(over.short), ranked.length ? saveTip(input) : null));
   if (unfit.length) box.push(h("p", { class: "muted small" }, `${input.surfLevel} 실력엔 안 맞아서 뺀 곳: ${unfit.map((e) => e.place.name).join(", ")}`));
   if (noData.length && !allNoData(result)) box.push(h("p", { class: "muted small" }, `데이터가 없어 빠진 곳: ${noData.map((e) => e.place.name).join(", ")}`));
   if (flightNote) box.push(h("p", { class: "muted small" }, flightNote));
@@ -399,6 +403,13 @@ async function throwDart() {
 const allNoData = (r) => r.ranked.length === 0 && r.noData.length > 0 && r.noData.length === r.entries.filter((e) => e.levelOk !== false).length;
 
 // 부족한 돈을 알바 시간 · 커피 잔 수로 (최저시급 기준)
+// 예산이 빠듯하면: 최저가 모드(찜질방·게하·캡슐)로 바꿔서 바로 다시 추천
+function saveTip(input) {
+  if (input.tier === "save") return null;
+  return h("p", { class: "effort" }, "💡 최저가 모드(찜질방·게하·캡슐 + 편의점 밥)로 바꾸면 훨씬 싸져 ",
+    h("button", { type: "button", class: "ghost hot", onclick: () => { form.querySelector('input[name=tier][value="save"]').checked = true; form.requestSubmit(); } }, "💸 최저가 모드로 다시 추천"));
+}
+
 function effortLine(shortKrw, prefix = "") {
   const e = shortfallEffort(shortKrw);
   if (!e) return null;
@@ -464,8 +475,8 @@ function renderTopCard(result, pick = 0) {
 
   const costRows = [
     [overseas ? "왕복 항공" : "왕복 교통", c.transport, c.transportReal ? c.transportNote : "추정"],
-    [`숙소 × ${input.nights}박`, c.lodging, "추정"],
-    [`경비 × ${input.nights + 1}일`, c.daily, "추정"],
+    [`숙소 × ${input.nights}박 · ${lodgingKind(input.tier, top.place.country)}`, c.lodging, "추정"],
+    [`경비 × ${input.nights + 1}일${input.tier === "save" ? " · 편의점·시장" : ""}`, c.daily, "추정"],
     ...(surf ? [[`서핑 × ${input.nights + 1}일`, c.rental, "추정"]] : []),
   ];
 
@@ -495,12 +506,14 @@ function renderTopCard(result, pick = 0) {
     h("p", { class: "muted small" }, "날씨 보고 코스 짜는 중…"),
     h("div", { class: "skeleton" }), h("div", { class: "skeleton", style: "width:80%" }), h("div", { class: "skeleton", style: "width:60%" }));
 
-  const lodgingLink = input.nights > 0
-    ? h("a", {
-        class: "link-btn", target: "_blank", rel: "noopener noreferrer",
-        href: `https://www.booking.com/searchresults.ko.html?${new URLSearchParams({ ss: top.place.name, checkin: input.startDate, checkout: addDays(input.startDate, input.nights), group_adults: "1" })}`,
-      }, "숙소 가격")
-    : null;
+  const links = bookingLinks({ place: top.place, startDate: input.startDate, endDate: addDays(input.startDate, input.nights), tier: input.tier });
+  const linkRow = (title, list) => list.length ? h("div", { class: "book-row" }, h("span", { class: "book-title" }, title),
+    ...list.map((x) => h("a", { class: "link-btn", href: x.href, target: "_blank", rel: "noopener noreferrer" }, `${x.site} ↗`))) : null;
+  const bookBox = h("section", { class: "book", "aria-label": "실제 가격 확인·예약" },
+    h("h3", {}, "🔗 실제 가격 확인 · 예약"),
+    linkRow(overseas ? "✈ 항공권" : "🚆 교통", links.transport),
+    linkRow("🛏 숙소", links.stay),
+    h("p", { class: "muted small" }, "위 경비는 추정값이야. 링크를 누르면 날짜·1인이 미리 채워진 실제 가격이 나와. (이 앱은 예약·수수료와 상관없어)"));
 
   topCardBox.replaceChildren(h("article", { class: "ticket reveal" }, ...reveal([
     head,
@@ -509,6 +522,7 @@ function renderTopCard(result, pick = 0) {
       h("table", { class: "cost-table" }, h("tbody", {},
         costRows.map(([k, v, note]) => h("tr", {}, h("td", {}, k), h("td", { class: "num" }, won(v)), h("td", {}, tag(note, note.startsWith("실제") ? "real" : "plain")))),
         h("tr", { class: "total" }, h("td", {}, "합계 (1인)"), h("td", { class: "num" }, won(c.total)), h("td", {}, tag("예산 안", "real"))))),
+      bookBox,
       ...safetyNotes(top.place.note).map((n) => h("p", { class: "notice warn" }, `안전 · ${n} — 바닥이 딱딱해서 넘어지면 다칠 수 있어. 현지 강사에게 꼭 물어봐!`)),
       days,
       extras,
@@ -519,7 +533,6 @@ function renderTopCard(result, pick = 0) {
       itinBox,
       h("div", { class: "actions" },
         ranked.length > 1 ? h("button", { type: "button", class: "ghost hot wide", onclick: throwDart }, "🎯 고민되면 다트 던지기 (추천 10곳 중)") : null,
-        lodgingLink,
         h("button", { type: "button", class: "ghost", onclick: shareLink }, "링크 공유"),
         h("button", { type: "button", class: "ghost", onclick: () => saveCardImage(cardData(result)) }, "이미지 저장")),
       h("div", { class: "barcode", "aria-hidden": "true" }),

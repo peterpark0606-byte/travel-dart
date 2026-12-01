@@ -469,3 +469,10 @@ button.ghost.hot { color: #fff; background: var(--pop); }
 .sr-help summary { cursor: pointer; font-weight: 900; }
 .sr-help dt { font-weight: 900; margin-top: 8px; }
 .sr-help dd { margin: 2px 0 0; color: var(--muted); }
+
+/* 실제 가격 확인·예약 링크 */
+.book { margin-top: 14px; padding: 12px; border: 2px solid var(--ink); border-radius: 14px; background: var(--soft); }
+.book h3 { margin: 0 0 8px; font-size: 1rem; font-weight: 900; }
+.book-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.book-title { font-weight: 900; font-size: .85rem; min-width: 64px; }
+.book .muted { margin: 8px 0 0; }

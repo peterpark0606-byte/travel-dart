@@ -84,3 +84,22 @@ test("미리 모은 pois.json: 모든 장소가 있고, 이름·좌표가 비어
     }
   }
 });
+
+test("예약 링크: 해외는 항공 3곳(날짜 채움), 국내는 메모에 맞는 교통, 최저가 모드면 찜질방·호스텔", async () => {
+  const { bookingLinks } = await import("../public/lib/poi.js");
+  const oka = { name: "오키나와 나하", domestic: false, airport: "OKA", country: "JP" };
+  const a = bookingLinks({ place: oka, startDate: "2026-12-10", endDate: "2026-12-13" });
+  assert.equal(a.transport.length, 3);
+  assert.match(a.transport[0].href, /ICN-OKA-20261210\/OKA-ICN-20261213/);
+  assert.match(a.transport[1].href, /icn\/oka\/261210\/261213/);
+  assert.ok(a.stay.some((s) => s.site === "에어비앤비" && s.href.includes("checkin=2026-12-10")));
+  const s = bookingLinks({ place: oka, startDate: "2026-12-10", endDate: "2026-12-13", tier: "save" });
+  assert.ok(s.stay[0].href.includes("nflt=ht_id%3D203"));
+  assert.ok(s.stay.some((x) => x.site.includes("캡슐호텔")));
+  const gn = bookingLinks({ place: { name: "강릉", domestic: true, note: "서울 출발 KTX 왕복" }, startDate: "2026-12-10", endDate: "2026-12-10", tier: "save" });
+  assert.deepEqual(gn.transport.map((x) => x.site), ["코레일 (기차 예매)"]);
+  assert.equal(gn.stay.length, 0); // 당일치기: 숙소 없음
+  const ul = bookingLinks({ place: { name: "울릉도", domestic: true, note: "서울 출발 버스+배 왕복" }, startDate: "2026-12-10", endDate: "2026-12-12", tier: "save" });
+  assert.equal(ul.transport.length, 2);
+  assert.ok(ul.stay.some((x) => x.site.includes("찜질방") && x.href.includes("map.kakao.com")));
+});

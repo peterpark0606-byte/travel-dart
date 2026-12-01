@@ -89,3 +89,39 @@ export function mapLink({ name, lat, lon, query }, domestic) {
     ? `https://map.kakao.com/link/search/${encodeURIComponent(query)}`
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
+
+// 예약·실제 가격 확인 링크 (날짜·인원 미리 채움). 이 앱은 예약·수수료와 상관없음
+// shortcut: 사이트들이 주소 형식을 바꾸면 깨질 수 있음 — 깨지면 각 사이트 첫 화면으로 바꾸기
+const ymd = (iso) => iso.replaceAll("-", "");
+export function bookingLinks({ place, startDate, endDate, tier = "normal" }) {
+  const q = encodeURIComponent;
+  const name = place.name;
+  const transport = [];
+  if (!place.domestic) {
+    const ap = place.airport;
+    transport.push(
+      { site: "네이버 항공권", href: `https://flight.naver.com/flights/international/ICN-${ap}-${ymd(startDate)}/${ap}-ICN-${ymd(endDate)}?adult=1&fareType=Y` },
+      { site: "스카이스캐너", href: `https://www.skyscanner.co.kr/transport/flights/icn/${ap.toLowerCase()}/${ymd(startDate).slice(2)}/${ymd(endDate).slice(2)}/?adultsv2=1&cabinclass=economy` },
+      { site: "구글 항공편", href: `https://www.google.com/travel/flights?hl=ko&q=${q(`Flights from ICN to ${ap} on ${startDate} through ${endDate}`)}` },
+    );
+  } else {
+    const note = place.note ?? "";
+    if (/항공/.test(note)) transport.push({ site: "네이버 국내 항공권", href: `https://flight.naver.com/flights/domestic/GMP-CJU-${ymd(startDate)}/CJU-GMP-${ymd(endDate)}?adult=1` });
+    if (/KTX|ITX|기차/.test(note)) transport.push({ site: "코레일 (기차 예매)", href: "https://www.letskorail.com/" });
+    if (/버스/.test(note) && !/지하철/.test(note)) transport.push({ site: "고속버스 통합예매", href: "https://www.kobus.co.kr/main.do" });
+    if (/배/.test(note)) transport.push({ site: "가보고 싶은 섬 (여객선)", href: "https://island.theksa.co.kr/" });
+  }
+  const stay = [];
+  if (endDate > startDate) {
+    const booking = new URLSearchParams({ ss: name, checkin: startDate, checkout: endDate, group_adults: "1", no_rooms: "1" });
+    if (tier === "save" && !place.domestic) booking.set("nflt", "ht_id=203"); // 부킹닷컴 숙소 유형: 호스텔
+    stay.push({ site: tier === "save" && !place.domestic ? "부킹닷컴 (호스텔)" : "부킹닷컴", href: `https://www.booking.com/searchresults.ko.html?${booking}` });
+    if (tier === "save") {
+      const kinds = place.domestic ? ["찜질방", "게스트하우스"] : place.country === "JP" ? ["캡슐호텔", "게스트하우스"] : ["hostel"];
+      for (const k of kinds) stay.push({ site: `지도에서 ${k} 찾기`, href: mapLink({ query: `${name} ${k}` }, place.domestic) });
+    } else {
+      stay.push({ site: "에어비앤비", href: `https://www.airbnb.co.kr/s/${q(name)}/homes?${new URLSearchParams({ checkin: startDate, checkout: endDate, adults: "1" })}` });
+    }
+  }
+  return { transport, stay };
+}

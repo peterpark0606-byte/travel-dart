@@ -116,6 +116,13 @@ test("경비: 교통 + 숙소×박 + 하루 경비×일 (+ 서핑 렌트×일), 
   assert.equal(tripCost(place(), 1, { surf: true }).total, 350000);
   assert.equal(tripCost(place(), 1).total, 230000);
   assert.equal(tripCost(place(), 0).total, 100000); // 당일: 숙소 0
+  // 최저가: 숙소 30%·경비 60% (천 원 단위), 상류층: 250%·200%, 모르는 값은 중산층
+  const n = tripCost(place(), 2), sv = tripCost(place(), 2, { tier: "save" }), fx = tripCost(place(), 2, { tier: "flex" });
+  assert.ok(sv.total < n.total && n.total < fx.total);
+  assert.equal(sv.total, 50000 + 24000 * 2 + 30000 * 3); // 손 계산 188,000
+  assert.equal(fx.total, 50000 + 200000 * 2 + 100000 * 3); // 손 계산 750,000
+  assert.equal(sv.transport, n.transport);
+  assert.equal(tripCost(place(), 2, { tier: "??" }).total, n.total);
   const f = tripCost(place(), 1, { flight: { price: 210000, label: "실제 · 그 날짜 최저가" } });
   assert.equal(f.transport, 210000);
   assert.equal(f.transportReal, true);

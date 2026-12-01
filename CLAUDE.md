@@ -35,7 +35,7 @@
 - **배포 방식: GitHub Pages (수업 기준 「화면만 있는 페이지」).** 서버가 없으니 키도 없음 — AI 일정 대신 규칙 기반 일정(`buildItinerary`), 항공권은 추정값
 - 주소는 모두 **상대 경로**로 (`/`로 시작하면 Pages의 `/저장소이름/` 아래에서 깨짐)
 - 내 PC 실행: `npm run dev` → http://localhost:8787 (같은 와이파이 휴대폰: http://PC의IP:8787)
-- 공유 링크 형식: `?b=예산(만원)&d=출발일&n=박&a=지역,…(kr,jp,cn,sea,eu,am,etc · 예전 domestic|overseas|all도 됨)&s=스타일,…` / 서핑 `&m=surf&l=초보` / 플랜 B `&p=장소id`
+- 공유 링크 형식: `?b=예산(만원)&d=출발일&n=박&a=지역,…(kr,jp,cn,sea,eu,am,etc · 예전 domestic|overseas|all도 됨)&s=스타일,…` / 서핑 `&m=surf&l=초보` / 플랜 B `&p=장소id` / 모드 `&c=save(최저가)|flex(상류층)` (없으면 중산층)
 
 ## 늘 지킬 것
 
