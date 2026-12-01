@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>여행 다트</title>
+  <meta name="description" content="이번엔 어디에 꽂힐까? 실제 예보랑 지난 5년 기록으로 갈 곳을 골라 줘. 서핑 모드도 있음.">
+  <meta name="theme-color" content="#f4f1e8">
+  <!-- 단톡방에 링크를 붙이면 보이는 미리보기 -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="여행 다트 — 그날, 어디로 떠날까?">
+  <meta property="og:description" content="예산·날짜만 넣으면 실제 예보로 가기 좋은 곳 순위와 일정 카드를 만들어 줘요. 서핑 모드는 파도와 바람으로.">
+  <!-- 이미지·주소는 서버(src/worker.js)가 배포된 도메인의 전체 주소로 바꿔 넣는다 -->
+  <meta property="og:image" content="/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="여행 다트 — 그날, 어디로 떠날까?">
+  <meta property="og:url" content="/">
+  <meta property="og:locale" content="ko_KR">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" href="/icons/icon-192.png">
+  <!-- 앱 설치(PWA) -->
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="여행 다트">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="page">
+    <nav class="topbar" aria-label="상단">
+      <a class="brand" href="/" aria-label="여행 다트 처음으로">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="16" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="16" r="2.6" fill="var(--accent)"/><path d="M27 5 L17.6 14.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M25 3.5 L28.5 7 M24.5 6.5 L27.5 3.5" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <span>여행 다트</span>
+      </a>
+      <a class="toplink" href="/about">이용 안내</a>
+    </nav>
+
+    <div class="marquee" aria-hidden="true"><div class="track"><span>✦ 실시간 예보</span><span>✦ 지난 5년 기록</span><span>✦ AI 일정</span><span>✦ 서핑 모드</span><span>✦ 플랜 B</span><span>✦ 예산 맞춤</span><span>✦ 실시간 예보</span><span>✦ 지난 5년 기록</span><span>✦ AI 일정</span><span>✦ 서핑 모드</span><span>✦ 플랜 B</span><span>✦ 예산 맞춤</span></div></div>
+
+    <header class="hero">
+      <p class="sticker" aria-hidden="true">진짜 예보<br>기반!</p>
+      <p class="eyebrow">REAL FORECAST · 5Y DATA · AI PLAN</p>
+      <h1>이번엔 어디에<br><em>꽂힐까?</em></h1>
+      <p class="tagline">예산이랑 날짜만 넣어. 날씨 제일 좋은 곳에 다트 꽂아 주고, 경비랑 일정까지 정리해 줄게.</p>
+      <button type="button" class="install" id="installBtn" hidden>앱으로 설치하기</button>
+      <p class="install-hint muted small" id="iosHint" hidden>아이폰은 공유 버튼 → <b>홈 화면에 추가</b>하면 앱처럼 쓸 수 있어.</p>
+    </header>
+
+    <div class="mode-toggle">
+      <input type="checkbox" id="surfMode" role="switch" aria-label="서핑 모드">
+      <label for="surfMode">
+        <span class="thumb" aria-hidden="true"></span>
+        <span class="opt opt-travel">여행</span>
+        <span class="opt opt-surf">서핑</span>
+      </label>
+    </div>
+
+    <div class="recent" id="recentBox" hidden></div>
+
+    <form id="tripForm" class="card" novalidate>
+      <div class="row">
+        <label class="field">
+          <span class="label">예산 <small class="muted">1인 · 만 원</small></span>
+          <input type="number" id="budget" name="budget" min="5" max="500" step="5" value="50" inputmode="numeric" required>
+        </label>
+        <label class="field">
+          <span class="label">출발일</span>
+          <input type="date" id="startDate" name="startDate" required>
+        </label>
+      </div>
+
+      <div class="quick" role="group" aria-label="빠른 날짜">
+        <button type="button" class="chip" data-quick="weekend">이번 주말</button>
+        <button type="button" class="chip" data-quick="nextweekend">다음 주말</button>
+        <button type="button" class="chip" data-quick="month">한 달 뒤 3박</button>
+      </div>
+
+      <div class="field">
+        <label class="label" for="nights">기간 <small class="muted">0~30박</small></label>
+        <div class="stepper">
+          <button type="button" class="step" data-step="-1" aria-label="하루 줄이기">−</button>
+          <input type="number" id="nights" name="nights" min="0" max="30" step="1" value="1" inputmode="numeric" required>
+          <button type="button" class="step" data-step="1" aria-label="하루 늘리기">+</button>
+          <output id="nightsLabel" for="nights" aria-live="polite">1박 2일</output>
+        </div>
+      </div>
+
+      <fieldset class="field">
+        <legend class="label">어디까지</legend>
+        <div class="segmented">
+          <label><input type="radio" name="area" value="domestic"><span>국내</span></label>
+          <label><input type="radio" name="area" value="overseas"><span>해외</span></label>
+          <label><input type="radio" name="area" value="all" checked><span>모두</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="field" id="styleField">
+        <legend class="label">여행 스타일 <small class="muted">여러 개 가능</small></legend>
+        <div class="pills">
+          <label><input type="checkbox" name="styles" value="맛집" checked><span>맛집</span></label>
+          <label><input type="checkbox" name="styles" value="관광"><span>관광</span></label>
+          <label><input type="checkbox" name="styles" value="휴양"><span>휴양</span></label>
+          <label><input type="checkbox" name="styles" value="액티비티"><span>액티비티</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="field" id="surfField" hidden>
+        <legend class="label">서핑 실력</legend>
+        <div class="segmented">
+          <label><input type="radio" name="surfLevel" value="초보" checked><span>초보 <small>0.4~1.2m</small></span></label>
+          <label><input type="radio" name="surfLevel" value="중급"><span>중급 <small>0.8~1.8m</small></span></label>
+          <label><input type="radio" name="surfLevel" value="상급"><span>상급 <small>1.3~3m</small></span></label>
+        </div>
+      </fieldset>
+
+      <label class="field">
+        <span class="label">원래 가려던 곳 <small class="muted">선택 · 날씨가 나쁘면 플랜 B</small></span>
+        <select id="planned" name="planned">
+          <option value="">없음</option>
+        </select>
+      </label>
+
+      <p class="error" id="formError" role="alert" hidden></p>
+      <button type="submit" class="primary">다트 던지기 <span aria-hidden="true">↗</span></button>
+    </form>
+
+    <section class="result" aria-labelledby="rankingTitle">
+      <h2 id="rankingTitle"><span class="sec-no">01</span>여기 어때?</h2>
+      <div class="card" id="ranking" aria-live="polite">
+        <p class="placeholder">조건을 고르고 <b>다트 던지기</b>를 누르면 순위가 나와!</p>
+      </div>
+    </section>
+
+    <section class="result" aria-labelledby="topCardTitle">
+      <h2 id="topCardTitle"><span class="sec-no">02</span>내 여행 티켓</h2>
+      <div id="topCard">
+        <div class="card"><p class="placeholder">1위 장소의 경비·날씨·일정이 탑승권으로 나와!</p></div>
+      </div>
+    </section>
+
+    <section class="result" aria-labelledby="whenTitle">
+      <h2 id="whenTitle"><span class="sec-no">03</span>언제 갈까?</h2>
+      <div class="card when">
+        <p class="muted small when-intro">가고 싶은 곳이 이미 있다면, 앞으로 <b>실제 예보</b> 기간 중에 제일 좋은 날을 찾아 줄게. 위에서 고른 모드·기간·스타일(실력) 그대로 계산해.</p>
+        <div class="favs" id="favBox" hidden></div>
+        <div class="when-row">
+          <select id="whenPlace" aria-label="날짜를 찾을 장소"></select>
+          <button type="button" class="ghost hot" id="whenBtn">좋은 날 찾기</button>
+        </div>
+        <div id="whenResult" aria-live="polite"></div>
+      </div>
+    </section>
+
+
+    <footer class="footer">
+      <p><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a> · 일정 글: Gemini · 교통·숙소·경비는 추정값</p>
+      <p>예보는 참고용이야. 서핑 전엔 현지 안전 안내 꼭 확인해! <a href="/about">이용 안내·개인정보</a></p>
+      <p id="serverStatus">서버 확인 중…</p>
+    </footer>
+  </main>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>

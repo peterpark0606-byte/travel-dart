@@ -1,0 +1,332 @@
+// 여행 다트 — 숫자 규칙 모음 (순수 함수: 같은 입력이면 늘 같은 결과, 단위 테스트 대상)
+// 기준 출처: PRD.md 6장·6-1장
+
+export const SURF_RANGES = { 초보: [0.4, 1.2], 중급: [0.8, 1.8], 상급: [1.3, 3.0] };
+export const SURF_HOURS = { from: 6, to: 18 }; // 06~18시(포함)
+export const RAINY_DAY_MM = 1; // 평년 「비 온 날」 기준
+
+const avg = (xs) => {
+  const v = xs.filter((x) => Number.isFinite(x));
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+};
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const round = (x, d = 0) => (x == null ? null : Math.round(x * 10 ** d) / 10 ** d);
+export { avg, round };
+
+export function nightsLabel(n) {
+  return n === 0 ? "당일" : `${n}박 ${n + 1}일`;
+}
+
+// ---------- 기본 모드: 날씨 ----------
+
+// 최고 기온 15~25°C면 100점, 1°C 벗어날 때마다 6점씩 뺀다
+export function tempScore(tMax) {
+  if (!Number.isFinite(tMax)) return 50;
+  if (tMax >= 15 && tMax <= 25) return 100;
+  const gap = tMax < 15 ? 15 - tMax : tMax - 25;
+  return clamp(100 - 6 * gap, 0, 100);
+}
+
+// 하루 점수 = 맑을수록(60%) + 기온이 쾌적할수록(40%)
+export function basicDayScore(day) {
+  const rain = Number.isFinite(day.rainProb) ? day.rainProb : 50;
+  return 0.6 * (100 - rain) + 0.4 * tempScore(day.tMax);
+}
+
+// 날씨 한눈에: 비 확률·기온으로 아이콘 (예보·평년 모두 같은 기준)
+export function weatherEmoji(day) {
+  if (!day || !Number.isFinite(day.rainProb)) return "❔";
+  if (day.rainProb >= 50) return Number.isFinite(day.tMax) && day.tMax <= 2 ? "🌨️" : "🌧️";
+  if (day.rainProb >= 20) return "⛅";
+  return "☀️";
+}
+
+// 파도 한눈에: 실력에 맞음 / 너무 큼 / 너무 잔잔
+export function surfEmoji(dayEval, level) {
+  if (!dayEval || dayEval.fit == null) return "❔";
+  if (dayEval.fit >= 0.5) return "🏄";
+  if (Number.isFinite(dayEval.maxHeight) && dayEval.maxHeight > SURF_RANGES[level][1]) return "🌊";
+  return "😴";
+}
+
+// ---------- 미세먼지 (한국 기준, PM2.5 ㎍/㎥) ----------
+
+export function pmGrade(pm25) {
+  if (!Number.isFinite(pm25)) return null;
+  if (pm25 <= 15) return { label: "좋음", emoji: "😊", penalty: 0 };
+  if (pm25 <= 35) return { label: "보통", emoji: "🙂", penalty: 0 };
+  if (pm25 <= 75) return { label: "나쁨", emoji: "😷", penalty: 15 };
+  return { label: "매우 나쁨", emoji: "🚫", penalty: 30 };
+}
+
+// 기본 모드 장소 점수 (0~100)
+export function basicScore(days, placeStyles = [], chosenStyles = [], pm = null) {
+  const base = avg(days.map(basicDayScore));
+  if (base == null) return null;
+  const matches = chosenStyles.filter((s) => placeStyles.includes(s)).length;
+  const bonus = Math.min(20, matches * 10);
+  return round(clamp(base + bonus - (pm?.penalty ?? 0), 0, 100));
+}
+
+// ---------- 서핑 모드: 파도 ----------
+
+// 연속으로 조건이 맞는 가장 긴 구간 (3시간 이상만 「추천 입수 시간」)
+export function longestRun(hours, okFlags, minLength = 3) {
+  let best = null;
+  let start = null;
+  for (let i = 0; i <= hours.length; i++) {
+    const continues = i < hours.length && okFlags[i] && (start === null || hours[i].hour === hours[i - 1].hour + 1);
+    if (continues) {
+      if (start === null) start = i;
+    } else {
+      if (start !== null) {
+        const len = i - start;
+        if (!best || len > best.length) best = { from: hours[start].hour, to: hours[i - 1].hour + 1, length: len };
+      }
+      start = i < hours.length && okFlags[i] ? i : null;
+    }
+  }
+  return best && best.length >= minLength ? best : null;
+}
+
+// 서핑할 수 있는 시간대: 해 뜬 뒤 첫 정시 ~ 해 지기 전 마지막 1시간, 그리고 06~18시 안
+// 예: 일출 07:22, 일몰 17:26 → 8시 칸 ~ 16시 칸(16~17시)
+export function daylightHours(sunriseISO, sunsetISO) {
+  const toH = (iso) => (iso ? Number(iso.slice(11, 13)) + Number(iso.slice(14, 16)) / 60 : null);
+  const sr = toH(sunriseISO);
+  const ss = toH(sunsetISO);
+  if (sr == null || ss == null || ss <= sr) return { ...SURF_HOURS };
+  return { from: Math.max(SURF_HOURS.from, Math.ceil(sr)), to: Math.min(SURF_HOURS.to, Math.floor(ss) - 1) };
+}
+
+// 하루 평가: hours = [{hour, height, period}], daylight = {from, to} (그 시각에 시작하는 1시간 칸)
+export function surfDayEval(hours, level, daylight = SURF_HOURS) {
+  const [lo, hi] = SURF_RANGES[level];
+  const day = hours
+    .filter((h) => h.hour >= daylight.from && h.hour <= daylight.to && Number.isFinite(h.height))
+    .sort((a, b) => a.hour - b.hour);
+  if (day.length === 0) return { fit: null, suitableHours: 0, avgHeight: null, maxHeight: null, avgPeriod: null, window: null };
+  const inRange = (x) => x >= lo && x <= hi;
+  // 예보: 그 시각이 맞으면 1, 아니면 0 / 평년: 지난 해들 중 맞았던 해의 비율(0~1)
+  const weight = day.map((h) => (Array.isArray(h.samples) && h.samples.length ? h.samples.filter(inRange).length / h.samples.length : inRange(h.height) ? 1 : 0));
+  const ok = weight.map((w) => w >= 0.5); // 평년은 절반 넘는 해에 맞았던 시각만 「입수 추천」
+  const sum = weight.reduce((a, b) => a + b, 0);
+  return {
+    fit: sum / day.length,
+    suitableHours: round(sum, 1),
+    avgHeight: round(avg(day.map((h) => h.height)), 2),
+    maxHeight: round(Math.max(...day.map((h) => h.height)), 2),
+    avgPeriod: round(avg(day.map((h) => h.period)), 1),
+    window: longestRun(day, ok),
+  };
+}
+
+// ---------- 서핑 바람 판정 ----------
+// 바람 방향은 「불어오는」 방위. 해변이 바다 쪽 facing을 보고 있으면
+// 육지에서 바다로 부는 오프쇼어 = facing+180에서 불어옴 → 파도 면이 깨끗함
+export const WIND_LIGHT_KMH = 10; // 이보다 약하면 방향 상관없이 좋음
+export const WIND_STRONG_KMH = 20; // 온쇼어가 이보다 세면 나쁨
+
+export function angleDiff(a, b) {
+  const d = Math.abs(((a - b) % 360) + 360) % 360;
+  return d > 180 ? 360 - d : d;
+}
+
+// 한 시각의 바람 → "good" | "ok" | "bad"
+export function windKind(speed, fromDeg, facingDeg) {
+  if (!Number.isFinite(speed) || !Number.isFinite(fromDeg) || !Number.isFinite(facingDeg)) return null;
+  if (speed < WIND_LIGHT_KMH) return "good";
+  const offshore = angleDiff(fromDeg, (facingDeg + 180) % 360);
+  if (offshore <= 45) return "good"; // 오프쇼어
+  if (offshore >= 135) return speed >= WIND_STRONG_KMH ? "bad" : "ok"; // 온쇼어
+  return speed >= WIND_STRONG_KMH * 1.5 ? "bad" : "ok"; // 옆바람
+}
+
+// 하루 바람: windHours = [{hour, samples:[{speed, dir}]}] (예보는 샘플 1개, 평년은 해마다)
+export function windDayEval(windHours, facingDeg, daylight = SURF_HOURS) {
+  const rows = windHours
+    .filter((h) => h.hour >= daylight.from && h.hour <= daylight.to)
+    .map((h) => h.samples.map((s) => windKind(s.speed, s.dir, facingDeg)).filter(Boolean))
+    .filter((k) => k.length);
+  if (!rows.length) return null;
+  const share = (kind) => avg(rows.map((k) => k.filter((x) => x === kind).length / k.length));
+  const good = share("good");
+  const bad = share("bad");
+  const label = good >= 0.6 ? "오프쇼어·약한 바람" : bad >= 0.4 ? "온쇼어 강풍" : "바람 보통";
+  const emoji = good >= 0.6 ? "🟢" : bad >= 0.4 ? "🔴" : "🟡";
+  return { good: round(good, 2), bad: round(bad, 2), label, emoji };
+}
+
+// 서핑 장소 점수 = 맞는 시간 비율(80점) + 주기 보너스(5초 넘는 1초마다 4점, 최대 20점)
+//                + 바람 보정(좋은 바람 비율 − 나쁜 바람 비율) × 10
+export function surfScore(dayEvals) {
+  const valid = dayEvals.filter((d) => d.fit != null);
+  if (valid.length === 0) return null;
+  const fit = avg(valid.map((d) => d.fit));
+  const period = avg(valid.map((d) => d.avgPeriod));
+  const bonus = Number.isFinite(period) ? clamp((period - 5) * 4, 0, 20) : 0;
+  const winds = valid.map((d) => d.wind).filter(Boolean);
+  const windAdj = winds.length ? (avg(winds.map((w) => w.good)) - avg(winds.map((w) => w.bad))) * 10 : 0;
+  return round(clamp(fit * 80 + bonus + windAdj, 0, 100));
+}
+
+// ---------- 언제 갈까? 가장 좋은 출발일 ----------
+// dayScores = [{date, score|null}] (날짜순), nights → 기간 전체 날짜에 점수가 있는 출발일만, 평균 점수순
+export function bestStartDates(dayScores, nights, top = 3) {
+  const len = nights + 1;
+  const out = [];
+  for (let i = 0; i + len <= dayScores.length; i++) {
+    const span = dayScores.slice(i, i + len);
+    if (span.some((d) => d.score == null)) continue;
+    out.push({ date: span[0].date, score: round(avg(span.map((d) => d.score))), days: span });
+  }
+  const ranked = [...out].sort((a, b) => b.score - a.score || a.date.localeCompare(b.date));
+  return { all: out, best: ranked.slice(0, top) };
+}
+
+// ---------- 옷차림·웻슈트 (일반 안내 기준) ----------
+
+export function outfitFor(apparent) {
+  if (!Number.isFinite(apparent)) return null;
+  if (apparent >= 28) return "반팔 · 반바지";
+  if (apparent >= 23) return "반팔 · 얇은 바지";
+  if (apparent >= 20) return "얇은 긴팔";
+  if (apparent >= 17) return "맨투맨 · 가디건";
+  if (apparent >= 12) return "재킷 · 니트";
+  if (apparent >= 9) return "트렌치코트 · 야상";
+  if (apparent >= 5) return "코트 · 히트텍";
+  return "패딩 · 목도리";
+}
+
+export function wetsuitFor(seaTemp) {
+  if (!Number.isFinite(seaTemp)) return null;
+  if (seaTemp >= 24) return "래시가드 · 보드숏";
+  if (seaTemp >= 21) return "스프링 2mm";
+  if (seaTemp >= 18) return "풀슈트 3/2mm";
+  if (seaTemp >= 14) return "풀슈트 4/3mm";
+  if (seaTemp >= 10) return "풀슈트 5/4mm + 부츠";
+  return "6/5mm + 후드 · 장갑 · 부츠";
+}
+
+// 일몰 40분 전 ~ 일몰, 일출 ~ 일출 40분 뒤 ("2026-12-05T17:25" 형식)
+export function goldenHour(sunriseISO, sunsetISO) {
+  const hm = (iso, addMin) => {
+    if (!iso) return null;
+    const [h, m] = iso.slice(11, 16).split(":").map(Number);
+    const t = (h * 60 + m + addMin + 1440) % 1440;
+    return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+  };
+  if (!sunriseISO || !sunsetISO) return null;
+  return {
+    sunrise: hm(sunriseISO, 0),
+    sunset: hm(sunsetISO, 0),
+    morning: `${hm(sunriseISO, 0)}~${hm(sunriseISO, 40)}`,
+    evening: `${hm(sunsetISO, -40)}~${hm(sunsetISO, 0)}`,
+  };
+}
+
+// ---------- 경비 ----------
+
+// flight: {price, label} 이면 실제 항공권, 없으면 추정 교통비
+export function tripCost(place, nights, { surf = false, flight = null } = {}) {
+  const days = nights + 1;
+  const transport = flight?.price ?? place.transport_roundtrip_krw_est;
+  const lodging = place.lodging_per_night_krw_est * nights;
+  const daily = place.daily_cost_krw_est * days;
+  const rental = surf ? (place.surf_rental_per_day_krw_est ?? 0) * days : 0;
+  return {
+    transport,
+    transportReal: Boolean(flight?.price),
+    transportExact: Boolean(flight?.price) && flight.exact !== false, // 그 날짜 값인지 (그 달 최저가면 false)
+    transportNote: flight?.label ?? "추정",
+    lodging,
+    daily,
+    rental,
+    total: transport + lodging + daily + rental,
+  };
+}
+
+// ---------- 순위·플랜 B ----------
+
+// entries = [{place, score, cost:{total}, ...}]
+// 예산 안 + 점수 있는 곳만 점수순, 예산 밖에서 가장 아까운 곳 하나
+export function rankEntries(entries, budget) {
+  const scored = entries.filter((e) => e.score != null);
+  const ranked = scored
+    .filter((e) => e.cost.total <= budget)
+    .sort((a, b) => b.score - a.score || a.cost.total - b.cost.total);
+  const over = scored
+    .filter((e) => e.cost.total > budget)
+    .sort((a, b) => b.score - a.score || a.cost.total - b.cost.total)
+    .map((e) => ({ ...e, short: e.cost.total - budget }))
+    .sort((a, b) => a.short - b.short)[0] ?? null;
+  const noData = entries.filter((e) => e.score == null);
+  return { ranked, over, noData };
+}
+
+// 서핑 스팟이 고른 실력에 맞는지 (CSV surf_level 목록에 들어 있어야 함)
+export function surfLevelOk(place, level) {
+  return Array.isArray(place.surf_level) && place.surf_level.includes(level);
+}
+
+// 장소 메모에서 안전 주의 문구만 ("김포 출발 항공 왕복 · 리프·바위 주의" → ["리프·바위 주의"])
+export function safetyNotes(note) {
+  return String(note ?? "").split(" · ").map((s) => s.trim()).filter((s) => s.includes("주의"));
+}
+
+export function haversineKm(a, b) {
+  const R = 6371;
+  const rad = (d) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+// ---------- 부족한 돈 → 알바 시간 · 커피 잔 수 ----------
+// 최저임금: 2026년 시간급 10,320원 (최저임금위원회 의결, 고용노동부 고시 · 2026-12-01 확인)
+// 해가 바뀌면 새 고시 금액으로 고칠 것
+export const MIN_WAGE = { year: 2026, krw: 10320 };
+export const COFFEE_KRW = 4500; // 아메리카노 한 잔 어림값
+
+// 알바는 30분 단위로 올림, 커피는 잔 단위로 올림
+export function shortfallEffort(shortKrw, wage = MIN_WAGE.krw, coffee = COFFEE_KRW) {
+  if (!Number.isFinite(shortKrw) || shortKrw <= 0) return null;
+  return {
+    hours: Math.ceil((shortKrw / wage) * 2) / 2,
+    coffees: Math.ceil(shortKrw / coffee),
+  };
+}
+
+export const PLAN_B_GAP = 10; // 원래 장소보다 이만큼 점수가 높아야 대안으로 본다
+
+// 원래 가려던 곳이 1위가 아니고 점수가 많이 낮거나 예산 밖(또는 서핑 실력에 안 맞음)이면, 더 나은 곳 중 가장 가까운 곳
+// status: best(그대로 1위) · keep(그대로 가도 됨) · switch(대안 있음) · stuck(갈 수 없는데 대안도 없음)
+export function pickPlanB(chosenId, entries, ranked, budget) {
+  if (!chosenId) return null;
+  const chosen = entries.find((e) => e.place.id === chosenId);
+  if (!chosen) return null;
+  const overBudget = chosen.cost.total > budget;
+  const noData = chosen.score == null;
+  const levelMismatch = chosen.levelOk === false;
+  const blocked = levelMismatch || overBudget || noData;
+  const reason = levelMismatch ? "level" : overBudget ? "budget" : noData ? "nodata" : "conditions";
+  if (!blocked && ranked[0]?.place.id === chosenId) return { status: "best", chosen };
+  const better = ranked.filter(
+    (e) => e.place.id !== chosenId && (blocked || e.score >= chosen.score + PLAN_B_GAP),
+  );
+  if (better.length === 0) return blocked ? { status: "stuck", chosen, reason } : { status: "keep", chosen };
+  // 국내는 국내끼리, 해외는 해외끼리 먼저 (없으면 전체에서)
+  const sameKind = better.filter((e) => e.place.domestic === chosen.place.domestic);
+  const alt = (sameKind.length ? sameKind : better)
+    .map((e) => ({ ...e, distanceKm: Math.round(haversineKm(chosen.place, e.place)) }))
+    .sort((a, b) => a.distanceKm - b.distanceKm)[0];
+  return {
+    status: "switch",
+    chosen,
+    alt,
+    reason,
+    scoreGain: noData ? null : alt.score - chosen.score,
+    costDiff: alt.cost.total - chosen.cost.total,
+  };
+}

@@ -1,0 +1,19 @@
+{
+  "name": "travel-dart",
+  "version": "0.1.0",
+  "private": true,
+  "description": "여행 다트 — 실제 예보와 지난 5년 기록으로 그날 갈 곳을 골라 주는 앱",
+  "scripts": {
+    "dev": "wrangler dev --ip 0.0.0.0 --port 8787",
+    "deploy": "wrangler deploy",
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "wrangler": "4.169.1"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261127.1": true
+  },
+  "type": "module"
+}

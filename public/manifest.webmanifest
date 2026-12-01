@@ -1,0 +1,17 @@
+{
+  "name": "여행 다트 — 그날, 어디로 떠날까?",
+  "short_name": "여행 다트",
+  "description": "실제 예보와 지난 5년 기록으로 가기 좋은 곳을 골라 주는 여행·서핑 앱",
+  "lang": "ko",
+  "start_url": "/?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f1ea",
+  "theme_color": "#f5f1ea",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

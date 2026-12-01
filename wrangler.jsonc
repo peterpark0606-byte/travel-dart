@@ -1,0 +1,21 @@
+{
+  // 화면(public/)과 서버(src/worker.js)를 Cloudflare Workers 한 곳에 함께 올린다
+  "name": "travel-dart",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // /api/와 첫 화면(/)은 서버 코드가 먼저 받는다(첫 화면은 미리보기 주소를 넣기 위해). 나머지는 화면 파일 그대로
+    "run_worker_first": ["/api/*", "/"]
+  },
+  // data/destinations.csv를 서버 코드에 글(Text)로 묶어 넣는다 — 원본은 data/ 하나만 둔다
+  "rules": [{ "type": "Text", "globs": ["**/*.csv"], "fallthrough": true }],
+  // 호출 횟수 제한 (IP마다 60초 동안). 숫자는 src/guard.js의 LIMITS와 맞출 것
+  "ratelimits": [
+    { "name": "ITIN_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "FLIGHT_LIMITER", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } }
+  ]
+  // 키(GEMINI_API_KEY, TRAVELPAYOUTS_TOKEN)는 여기에 적지 않는다.
+  // 내 PC: .dev.vars / 배포: npx wrangler secret put 이름
+}

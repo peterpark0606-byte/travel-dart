@@ -1,0 +1,9 @@
+# 비밀값 파일은 저장소에 올리지 않는다
+.streamlit/secrets.toml
+.env
+.dev.vars
+node_modules/
+.wrangler/
+__pycache__/
+*.pyc
+.venv/
