@@ -253,16 +253,18 @@ test("경비: 그 달 최저가 항공권은 실제지만 그 날짜 값은 아�
 
 test("규칙 기반 일정: 비 오는 날 실내, 첫날 체크인, 마지막 날 출발, 서핑 입수 시간", async () => {
   const { buildItinerary } = await import("../public/lib/rules.js");
+  const texts = (d) => d.items.map((x) => x.text);
   const it = buildItinerary({
     name: "부산", dates: ["2026-12-05", "2026-12-06"], styles: ["맛집"],
     days: [{ rainProb: 10, appMax: 15, appMin: 8, sunset: "2026-12-05T17:20" }, { rainProb: 80 }],
   });
   assert.equal(it.summary, "부산 1박 2일 추천 코스");
-  assert.equal(it.days[0].items[0], "도착 & 체크인");
-  assert.ok(it.days[0].items.includes("현지 시장 먹방"));
+  assert.equal(texts(it.days[0])[0], "도착 & 체크인");
+  assert.ok(texts(it.days[0]).includes("현지 시장 먹방")); // 근처 장소 정보가 없으면 일반 문구
+  assert.equal(it.days[0].items.find((x) => x.text === "현지 시장 먹방").search, "부산 시장");
   assert.equal(it.days[0].tip, "노을은 17:20 전후가 예뻐");
-  assert.ok(it.days[1].items.some((x) => ["실내 전시·박물관", "카페 투어", "쇼핑몰·시장 구경", "찜질·스파"].includes(x)));
-  assert.equal(it.days[1].items.at(-1), "기념품 사고 출발");
+  assert.ok(texts(it.days[1]).some((x) => ["실내 전시·박물관", "카페 투어", "쇼핑몰·시장 구경", "찜질·스파"].includes(x)));
+  assert.equal(texts(it.days[1]).at(-1), "기념품 사고 출발");
   assert.match(it.days[1].tip, /우산/);
   assert.match(it.caution, /1일/);
   assert.deepEqual(it.budget, []);
@@ -271,10 +273,31 @@ test("규칙 기반 일정: 비 오는 날 실내, 첫날 체크인, 마지막 �
     surfDays: [{ window: { from: 8, to: 11 } }],
   });
   assert.equal(surf.summary, "양양 죽도 당일치기 추천 코스");
-  assert.equal(surf.days[0].items[0], "08~11시 서핑");
+  assert.equal(texts(surf.days[0])[0], "08~11시 서핑");
+  assert.equal(surf.days[0].items[0].search, "양양 죽도 서핑");
   assert.equal(surf.days[0].items.length, 3);
   const flat = buildItinerary({ name: "x", dates: ["2026-12-05"], days: [{}], surfDays: [{ window: null }] });
-  assert.equal(flat.days[0].items[0], "파도 쉬는 날 · 해변 산책");
-  // 8일 넘으면 7일까지만
+  assert.equal(texts(flat.days[0])[0], "파도 쉬는 날 · 해변 산책");
   assert.equal(buildItinerary({ name: "x", dates: Array.from({ length: 10 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`), days: [] }).days.length, 7);
+});
+
+test("규칙 기반 일정: 근처 실제 장소를 넣고, 같은 곳은 두 번 안 씀", async () => {
+  const { buildItinerary } = await import("../public/lib/rules.js");
+  const pois = {
+    market: [{ name: "자갈치시장", lat: 35.09, lon: 129.03 }],
+    museum: [{ name: "부산박물관", lat: 35.13, lon: 129.09 }, { name: "부산시립미술관", lat: 35.16, lon: 129.13 }],
+    beach: [{ name: "해운대해수욕장", lat: 35.15, lon: 129.16 }],
+  };
+  const it = buildItinerary({ name: "부산", dates: ["2026-12-05", "2026-12-06", "2026-12-07"], styles: ["맛집", "관광"], days: [{ rainProb: 0 }, { rainProb: 90 }, { rainProb: 90 }], pois });
+  const all = it.days.flatMap((d) => d.items);
+  const market = all.find((x) => x.text === "자갈치시장 먹방");
+  assert.ok(market);
+  assert.deepEqual(market.poi, pois.market[0]);
+  // 비 오는 이틀에 박물관 두 곳이 하나씩 (같은 곳 반복 없음)
+  const museums = all.filter((x) => x.poi && pois.museum.includes(x.poi)).map((x) => x.poi.name);
+  assert.deepEqual([...new Set(museums)], museums);
+  assert.ok(museums.length >= 1);
+  const surf = buildItinerary({ name: "부산 송정", dates: ["2026-12-05"], days: [{}], surfDays: [{ window: { from: 9, to: 12 } }], pois });
+  assert.equal(surf.days[0].items[0].text, "해운대해수욕장에서 09~12시 서핑");
+  assert.deepEqual(surf.days[0].items[0].poi, pois.beach[0]);
 });

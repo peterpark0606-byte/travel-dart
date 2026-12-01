@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "wrangler dev --ip 0.0.0.0 --port 8787",
     "deploy": "wrangler deploy",
-    "test": "node --test \"test/*.test.js\""
+    "test": "node --test \"test/*.test.js\"",
+    "pois": "node scripts/build-pois.mjs"
   },
   "devDependencies": {
     "wrangler": "4.169.1"

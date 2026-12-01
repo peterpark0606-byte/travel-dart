@@ -231,6 +231,48 @@ button.primary:disabled { opacity: .75; cursor: progress; transform: none; }
 .progress::after { content: ""; display: block; width: 40%; height: 100%; background: repeating-linear-gradient(45deg, var(--accent) 0 8px, var(--ink) 8px 10px); animation: slide 1s ease-in-out infinite; }
 @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
 
+/* 다트판 */
+.dartboard { display: grid; justify-items: center; gap: 10px; padding: 8px 0 4px; }
+.board-stage { position: relative; width: min(240px, 70vw); aspect-ratio: 1; }
+.board { width: 100%; height: 100%; border-radius: 50%; border: 3px solid var(--ink); box-shadow: var(--shadow); background: var(--card); }
+.board.spinning { animation: boardspin 2.4s linear infinite; }
+@keyframes boardspin { to { transform: rotate(360deg); } }
+.board-svg { width: 100%; height: 100%; display: block; }
+.slice { stroke: var(--ink); stroke-width: 1.5; }
+.slice.a { fill: var(--accent); }
+.slice.b { fill: var(--card); }
+.slice-label { font: 800 11px var(--sans); fill: var(--ink); text-anchor: middle; dominant-baseline: middle; }
+.slice.a + .slice-label { fill: var(--accent-ink); }
+.ring-in { fill: var(--pop); stroke: var(--ink); stroke-width: 2; }
+.bull { fill: var(--ink); }
+/* 12시 방향 고정 표시 + 다트 */
+.board-stage::before {
+  content: ""; position: absolute; left: 50%; top: -12px; transform: translateX(-50%); z-index: 2;
+  border: 9px solid transparent; border-top: 14px solid var(--ink);
+}
+.board-dart {
+  position: absolute; z-index: 3; width: 64px; height: 64px; color: var(--ink);
+  left: calc(50% - 60px); top: calc(19% - 60px); opacity: 0; pointer-events: none;
+}
+.board-dart .fletch { fill: var(--pop); }
+.dartboard.landed .board-dart { animation: dartin .45s cubic-bezier(.2,.9,.3,1.2) forwards; }
+@keyframes dartin {
+  from { opacity: 0; transform: translate(-120px, -90px) rotate(-25deg) scale(1.3); }
+  to { opacity: 1; transform: none; }
+}
+.board-caption { margin: 0; min-height: 1.6em; font-weight: 900; font-size: 1.05rem; text-align: center; }
+
+/* 티켓 속 지도 */
+.ticket-map { height: 230px; margin-top: 18px; border: 2px solid var(--ink); border-radius: 14px; overflow: hidden; background: var(--soft); }
+.ticket-map .leaflet-container { font: inherit; }
+.map-pin { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--ink); background: var(--pop); color: #fff; font: 800 12px var(--mono); }
+.map-pin.main { width: 34px; height: 34px; background: var(--accent); color: var(--accent-ink); font-size: 16px; }
+.map-pin.other { width: auto; min-width: 34px; padding: 0 5px; border-radius: 999px; background: var(--card); color: var(--ink); font-size: 11px; }
+.map-link { display: inline-block; margin-left: 6px; padding: 0 7px; font-size: .74rem; font-weight: 800; line-height: 1.7; color: var(--ink); text-decoration: none; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--card); vertical-align: 1px; }
+.map-link:hover { background: var(--accent); color: var(--accent-ink); }
+.map-link:focus-visible { outline: 2px solid var(--pop); outline-offset: 2px; }
+.map-note { margin: 6px 0 0; font-size: .75rem; color: var(--muted); }
+
 .reveal > * { animation: pop .4s cubic-bezier(.3, 1.5, .5, 1) both; animation-delay: calc(var(--i, 0) * 60ms); }
 @keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.98); } }
 

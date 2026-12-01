@@ -7,10 +7,12 @@ import {
   avg, basicScore, daylightHours, goldenHour, nightsLabel, outfitFor, pickPlanB, pmGrade, rankEntries, round,
   surfDayEval, surfEmoji, surfScore, tripCost, weatherEmoji, wetsuitFor, windDayEval, bestStartDates,
   safetyNotes, surfLevelOk, shortfallEffort, MIN_WAGE,
-  buildItinerary,
+  buildItinerary, haversineKm,
 } from "./lib/rules.js";
 import { saveCardImage } from "./lib/card-image.js";
 import { parseDestinations } from "./lib/places.js";
+import { mapLink } from "./lib/poi.js";
+import { createDartboard } from "./lib/dartboard.js";
 import { addRecent, clearRecent, getFavorites, getRecent, isFavorite, toggleFavorite } from "./lib/store.js";
 
 // 이 기기 브라우저 저장소 (막혀 있으면 null — 기능만 꺼지고 앱은 그대로)
@@ -259,6 +261,7 @@ function summary(entry) {
   return { rain: round(avg(d.map((x) => x.rainProb))), tMax: round(avg(d.map((x) => x.tMax)), 1) };
 }
 const pad = (n) => String(n).padStart(2, "0");
+const shuffle = (xs) => xs.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
 function windSummary(winds) {
   if (!winds.length) return null;
@@ -425,6 +428,7 @@ function renderTopCard(result, pick = 0) {
     top.pm ? h("li", {}, "미세먼지 (예보)", h("b", {}, `${top.pm.label} · ${top.air.pm25}㎍/㎥`)) : h("li", {}, "미세먼지", h("b", {}, "예보 없음 (5일 앞까지만)")),
     gold ? h("li", {}, "골든아워", h("b", {}, `저녁 ${gold.evening}`), h("span", { class: "muted small" }, `아침 ${gold.morning}`)) : null);
 
+  const mapBox = h("div", { class: "ticket-map", role: "img", "aria-label": `${top.place.name} 주변 지도` });
   const itinBox = h("div", { class: "itinerary", "aria-live": "polite" },
     h("p", { class: "muted small" }, "AI가 날씨 보고 일정 짜는 중…"),
     h("div", { class: "skeleton" }), h("div", { class: "skeleton", style: "width:80%" }), h("div", { class: "skeleton", style: "width:60%" }));
@@ -447,6 +451,8 @@ function renderTopCard(result, pick = 0) {
       ...safetyNotes(top.place.note).map((n) => h("p", { class: "notice warn" }, `안전 · ${n} — 바닥이 딱딱해서 넘어지면 다칠 수 있어. 현지 강사에게 꼭 물어봐!`)),
       days,
       extras,
+      mapBox,
+      h("p", { class: "map-note" }, "지도 © OpenStreetMap · 장소: 위키백과 · 핀 번호 = 코스 순서"),
       itinBox,
       h("div", { class: "actions" },
         next != null ? h("button", { type: "button", class: "ghost hot wide", onclick: () => { renderTopCard(result, next); topCardBox.scrollIntoView({ behavior: "smooth", block: "start" }); } },
@@ -458,7 +464,7 @@ function renderTopCard(result, pick = 0) {
       h("p", { class: "muted small" }, "옷차림·웻슈트는 일반적인 기준이야. 현지 상황이랑 안전 수칙은 꼭 같이 확인해!")),
   ])));
 
-  loadItinerary(top, input, itinBox);
+  loadItinerary(top, input, itinBox, mapBox, result);
 }
 
 function cardData(result) {
@@ -481,22 +487,77 @@ function cardData(result) {
   };
 }
 
-function loadItinerary(top, input, box) {
-  const dates = tripDates(input.startDate, input.nights);
+// 근처 실제 장소 (scripts/build-pois.mjs가 위키백과에서 미리 모아 둔 파일) — 한 번만 읽는다
+let poiData = null;
+async function loadPois() {
+  if (!poiData) {
+    try {
+      const res = await fetch("data/pois.json");
+      poiData = res.ok ? (await res.json()).places ?? {} : {};
+    } catch {
+      poiData = {};
+    }
+  }
+  return poiData;
+}
+
+async function loadItinerary(top, input, box, mapBox, result) {
+  const pois = (await loadPois())[top.place.id] ?? {};
   const it = buildItinerary({
-    name: top.place.name, dates, days: top.days, surfDays: top.dayEvals ?? null,
-    styles: input.styles, surfLevel: input.surfLevel,
+    name: top.place.name, dates: tripDates(input.startDate, input.nights), days: top.days,
+    surfDays: top.dayEvals ?? null, styles: input.styles, surfLevel: input.surfLevel, pois,
   });
   renderItinerary(it, top, input, box);
+  drawMap(mapBox, top, it, result);
+}
+
+// 티켓 지도: 1위 장소(큰 핀) + 코스 장소(번호 핀) + 2·3위(흰 핀). 지도 라이브러리를 못 불러오면 칸을 숨긴다
+function drawMap(box, top, it, result) {
+  const L = window.L;
+  if (!L || !box.isConnected) { box.hidden = true; box.nextElementSibling?.setAttribute("hidden", ""); return; }
+  const map = L.map(box, { scrollWheelZoom: false, attributionControl: true, zoomControl: true });
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  }).addTo(map);
+  const pin = (cls, text) => L.divIcon({ className: "", html: `<div class="map-pin ${cls}">${text}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+  const pts = [[top.place.lat, top.place.lon]];
+  L.marker(pts[0], { icon: pin("main", "★"), title: top.place.name }).addTo(map).bindTooltip(`1위 ${top.place.name}`);
+  let no = 0;
+  const seen = new Set();
+  for (const d of it.days) for (const x of d.items) {
+    if (!x.poi || seen.has(x.poi.name)) continue;
+    seen.add(x.poi.name);
+    no += 1;
+    pts.push([x.poi.lat, x.poi.lon]);
+    L.marker([x.poi.lat, x.poi.lon], { icon: pin("", no), title: x.poi.name }).addTo(map).bindTooltip(`${no}. ${x.poi.name}`);
+  }
+  // 2·3위는 가까울 때만 (해외 장소까지 넣으면 지도가 너무 넓어짐)
+  for (const [i, e] of result.ranked.slice(1, 3).entries()) {
+    if (e.place.domestic !== top.place.domestic || haversineKm(top.place, e.place) > 300) continue;
+    pts.push([e.place.lat, e.place.lon]);
+    L.marker([e.place.lat, e.place.lon], { icon: pin("other", `${i + 2}위`), title: e.place.name }).addTo(map).bindTooltip(`${i + 2}위 ${e.place.name}`);
+  }
+  if (pts.length > 1) map.fitBounds(pts, { padding: [28, 28], maxZoom: 14 });
+  else map.setView(pts[0], 12);
 }
 
 // AI(Gemini) 일정은 서버가 필요해 정적 사이트에선 뺐어. 예전 코드는 Git 커밋 cd570b3에 있음
+
+// 코스 한 줄 옆 「지도」 — 장소 핀(좌표) 또는 「부산 맛집」 같은 검색 (국내 카카오맵, 해외 구글맵)
+function itemLink(x, top) {
+  if (!x?.poi && !x?.search) return null;
+  return h("a", {
+    class: "map-link", target: "_blank", rel: "noopener noreferrer",
+    href: mapLink(x.poi ?? { query: x.search }, top.place.domestic),
+    "aria-label": `${x.text} 지도에서 보기`,
+  }, x.poi ? "지도" : "찾기");
+}
 
 function renderItinerary(it, top, input, box, model = null) {
   const parts = [];
   if (it.summary) parts.push(h("p", { class: "itin-summary" }, it.summary));
   parts.push(h("ol", { class: "itin-days" }, it.days.map((d) =>
-    h("li", {}, h("strong", {}, shortDate(d.date)), h("ul", {}, d.items.map((x) => h("li", {}, x))), d.tip ? h("p", { class: "muted small" }, d.tip) : null))));
+    h("li", {}, h("strong", {}, shortDate(d.date)), h("ul", {}, d.items.map((x) => h("li", {}, x.text ?? x, itemLink(x, top)))), d.tip ? h("p", { class: "muted small" }, d.tip) : null))));
   if (input.nights + 1 > 7) parts.push(h("p", { class: "muted small" }, "8일째부터는 자유 일정으로 비워 뒀어."));
   if (it.caution) parts.push(h("p", { class: "notice" }, `주의 · ${it.caution}`));
   // 2회차 정산기 check_total: AI가 옮긴 경비 합계가 코드 계산과 같은지 (규칙 일정은 경비가 없음)
@@ -604,7 +665,10 @@ async function run(input) {
   );
   submitBtn.disabled = true;
   submitBtn.classList.add("throwing");
-  rankingBox.replaceChildren(h("div", { class: "loader" }, h("p", {}, `${candidates.length}곳의 실제 예보랑 지난 5년 기록 모으는 중…`), h("div", { class: "progress", role: "progressbar", "aria-label": "불러오는 중" })));
+  const board = createDartboard(shuffle(candidates.map((p) => p.name)));
+  board.setCaption(`${candidates.length}곳의 실제 예보 모으는 중…`);
+  rankingBox.replaceChildren(board.el);
+  rankingBox.scrollIntoView({ behavior: "smooth", block: "center" });
   topCardBox.replaceChildren(h("div", { class: "card glass" }, h("div", { class: "skeleton" }), h("div", { class: "skeleton", style: "width:70%" })));
   try {
     const dates = tripDates(input.startDate, input.nights);
@@ -617,6 +681,7 @@ async function run(input) {
     const { ranked, over, noData } = rankEntries(entries.filter((e) => e.levelOk !== false), input.budgetKrw);
     const planB = input.planned ? pickPlanB(input.planned, entries, ranked, input.budgetKrw) : null;
     lastResult = { input, candidates, entries, unfit, ranked, over, noData, planB, errors: cond.errors, flightNote: flights.note };
+    await board.land(ranked[0]?.place.name);
     renderRanking(lastResult);
     renderTopCard(lastResult);
     const label = `${surf ? "서핑" : "여행"} ${shortDate(input.startDate)} · ${nightsLabel(input.nights)}${ranked[0] ? ` → ${ranked[0].place.name}` : ""}`;

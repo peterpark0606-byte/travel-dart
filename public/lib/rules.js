@@ -332,36 +332,76 @@ export function pickPlanB(chosenId, entries, ranked, budget) {
 }
 
 // ---------- 규칙 기반 일정 (AI 대신, 키 없이 브라우저에서) ----------
-// shortcut: 정해진 문구 조합이라 장소별 맞춤은 없음, 서버(Gemini) 배포가 생기면 AI 일정으로 교체
+// 활동 틀마다: k = 근처 실제 장소 종류(pois.json), t = 장소 이름으로 만든 문구, g = 장소가 없을 때 일반 문구, s = 지도 검색어
+// shortcut: 정해진 틀 조합이라 동선·영업시간은 모름, 서버(Gemini) 배포가 생기면 AI 일정으로 교체
 const PLAN_BY_STYLE = {
-  맛집: ["현지 시장 먹방", "동네 맛집 점심", "카페 디저트 타임", "야식 투어"],
-  관광: ["대표 명소 둘러보기", "골목 산책", "전망 좋은 곳에서 사진", "박물관·전시 구경"],
-  휴양: ["늦잠 자고 브런치", "해변·공원 산책", "스파·찜질로 힐링", "숙소에서 뒹굴기"],
-  액티비티: ["체험 프로그램 하나", "자전거 타기", "가벼운 트레킹", "수상 레저"],
+  맛집: [
+    { k: "market", t: (n) => `${n} 먹방`, g: "현지 시장 먹방", s: "시장" },
+    { g: "근처 맛집 점심", s: "맛집" },
+    { g: "카페 디저트 타임", s: "카페" },
+    { g: "야식 투어", s: "야식" },
+  ],
+  관광: [
+    { k: "sight", t: (n) => `${n} 둘러보기`, g: "대표 명소 둘러보기", s: "관광명소" },
+    { k: "museum", t: (n) => `${n} 구경`, g: "박물관·전시 구경", s: "박물관" },
+    { k: "park", t: (n) => `${n} 산책`, g: "골목 산책" },
+    { k: "shopping", t: (n) => `${n} 구경`, g: "전망 좋은 곳에서 사진", s: "전망대" },
+  ],
+  휴양: [
+    { g: "늦잠 자고 브런치", s: "브런치" },
+    { k: "beach", t: (n) => `${n} 산책`, g: "해변·공원 산책", s: "해변" },
+    { g: "스파·찜질로 힐링", s: "스파" },
+    { g: "숙소에서 뒹굴기" },
+  ],
+  액티비티: [
+    { g: "체험 프로그램 하나", s: "체험" },
+    { k: "park", t: (n) => `${n}에서 자전거·산책`, g: "자전거 타기", s: "자전거 대여" },
+    { k: "sight", t: (n) => `${n} 가벼운 트레킹`, g: "가벼운 트레킹", s: "트레킹" },
+    { g: "수상 레저", s: "수상레저" },
+  ],
 };
-const RAINY_PLAN = ["실내 전시·박물관", "카페 투어", "쇼핑몰·시장 구경", "찜질·스파"];
+const RAINY_PLAN = [
+  { k: "museum", t: (n) => `${n} (실내)`, g: "실내 전시·박물관", s: "박물관" },
+  { g: "카페 투어", s: "카페" },
+  { k: "shopping", t: (n) => `${n} 구경`, g: "쇼핑몰·시장 구경", s: "쇼핑몰" },
+  { g: "찜질·스파", s: "찜질방" },
+];
 const RAINY_PROB = 50;
 
-// input: {name, dates[], days[] (날씨), surfDays[] (서핑 평가, 없으면 null), styles[], surfLevel}
-export function buildItinerary({ name, dates, days, surfDays = null, styles = [], surfLevel = null }) {
-  const pool = styles.flatMap((s) => PLAN_BY_STYLE[s] ?? []);
-  const base = pool.length ? pool : PLAN_BY_STYLE.관광;
+// input: {name, dates[], days[] (날씨), surfDays[] (서핑 평가, 없으면 null), styles[], surfLevel, pois {종류: [{name,lat,lon}]}}
+// 일정 항목은 {text, poi?, search?} — poi가 있으면 지도 핀, search가 있으면 지도 검색 링크
+export function buildItinerary({ name, dates, days, surfDays = null, styles = [], surfLevel = null, pois = {} }) {
+  const used = new Set();
+  const takePoi = (kind) => (pois?.[kind] ?? []).find((p) => !used.has(p.name));
+  const fromTemplate = (tpl) => {
+    const poi = tpl.k ? takePoi(tpl.k) : null;
+    if (poi) {
+      used.add(poi.name);
+      return { text: tpl.t(poi.name), poi };
+    }
+    return { text: tpl.g, search: tpl.s ? `${name} ${tpl.s}` : null };
+  };
+  const base = styles.flatMap((st) => PLAN_BY_STYLE[st] ?? []);
+  const pool = base.length ? base : PLAN_BY_STYLE.관광;
   const last = dates.length - 1;
   const out = dates.slice(0, 7).map((date, i) => {
     const w = days[i] ?? {};
     const rainy = Number.isFinite(w.rainProb) && w.rainProb >= RAINY_PROB;
-    const picks = rainy ? RAINY_PLAN : base;
+    const picks = rainy ? RAINY_PLAN : pool;
     const items = [];
-    if (i === 0 && last > 0) items.push("도착 & 체크인");
+    if (i === 0 && last > 0) items.push({ text: "도착 & 체크인", search: `${name} 숙소` });
     if (surfDays) {
-      const s = surfDays[i];
-      const win = s?.window;
-      items.push(win ? `${String(win.from).padStart(2, "0")}~${String(win.to).padStart(2, "0")}시 서핑` : "파도 쉬는 날 · 해변 산책");
-      if (win && i === 0) items.push(`보드 렌트·강습 예약 (${surfLevel ?? "초보"})`);
+      const win = surfDays[i]?.window;
+      const beach = (pois?.beach ?? [])[0];
+      const where = beach ? `${beach.name}에서 ` : "";
+      items.push(win
+        ? { text: `${where}${String(win.from).padStart(2, "0")}~${String(win.to).padStart(2, "0")}시 서핑`, ...(beach ? { poi: beach } : { search: `${name} 서핑` }) }
+        : { text: `파도 쉬는 날 · ${beach ? beach.name : "해변"} 산책`, ...(beach ? { poi: beach } : {}) });
+      if (win && i === 0) items.push({ text: `보드 렌트·강습 예약 (${surfLevel ?? "초보"})`, search: `${name} 서핑샵` });
     }
     // 날짜마다 다른 활동이 나오게 돌려 가며 고름
-    for (let k = 0; items.length < 3; k++) items.push(picks[(i * 2 + k) % picks.length]);
-    if (i === last && last > 0) items.push("기념품 사고 출발");
+    for (let k = 0; items.length < 3; k++) items.push(fromTemplate(picks[(i * 2 + k) % picks.length]));
+    if (i === last && last > 0) items.push({ text: "기념품 사고 출발" });
     const tip = rainy
       ? `비 올 확률 ${w.rainProb}%라 우산 꼭 챙겨`
       : Number.isFinite(w.appMax) && w.appMax >= 28

@@ -19,6 +19,8 @@
 | `public/lib/rules.js` | 점수·경비·순위·플랜 B·옷차림·웻슈트 등 **숫자 규칙** (순수 함수) |
 | `public/lib/conditions.js` | Open-Meteo 예보 + 평년 합치기 |
 | `public/lib/dates.js`, `card-image.js` | 날짜 도우미, 카드 이미지 |
+| `public/lib/poi.js`, `data/pois.json`, `scripts/build-pois.mjs` | 근처 여행지 걸러내기·지도 링크 / 미리 모은 장소 데이터 / 다시 모으기(`npm run pois`) |
+| `public/lib/dartboard.js` | 다트판 애니메이션 |
 | `public/lib/store.js` | 최근 검색·즐겨찾기 (localStorage, 실패해도 멈추지 않게) |
 | `public/og.png` | 링크 미리보기 이미지. 첫 화면(`/`)은 서버를 거쳐 og 주소가 전체 주소로 바뀜(`run_worker_first`) |
 | `public/manifest.webmanifest`, `sw.js`, `icons/` | 앱 설치(PWA). sw.js는 화면 파일만 네트워크 우선으로 저장, `/api`와 예보는 저장 안 함. 화면 파일을 추가하면 `SHELL` 목록에도 추가 |
