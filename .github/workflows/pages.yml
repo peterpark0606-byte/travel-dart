@@ -27,11 +27,11 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
       # 단위 테스트가 실패하면 배포하지 않는다 (네트워크·패키지 설치 필요 없음)
       - name: Unit tests
-        run: node --test test/
+        run: node --test "test/*.test.js"
 
       # 단톡방 미리보기는 전체 주소만 읽으므로 og 이미지·주소를 이 저장소의 Pages 주소로 바꿔 넣는다
       - name: Absolute link-preview URLs
