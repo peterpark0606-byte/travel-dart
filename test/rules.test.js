@@ -250,3 +250,31 @@ test("경비: 그 달 최저가 항공권은 실제지만 그 날짜 값은 아�
   assert.equal(month.transportExact, false);
   assert.equal(tripCost(p, 1, { flight: { price: 300000, label: "L", exact: true } }).transportExact, true);
 });
+
+test("규칙 기반 일정: 비 오는 날 실내, 첫날 체크인, 마지막 날 출발, 서핑 입수 시간", async () => {
+  const { buildItinerary } = await import("../public/lib/rules.js");
+  const it = buildItinerary({
+    name: "부산", dates: ["2026-12-05", "2026-12-06"], styles: ["맛집"],
+    days: [{ rainProb: 10, appMax: 15, appMin: 8, sunset: "2026-12-05T17:20" }, { rainProb: 80 }],
+  });
+  assert.equal(it.summary, "부산 1박 2일 추천 코스");
+  assert.equal(it.days[0].items[0], "도착 & 체크인");
+  assert.ok(it.days[0].items.includes("현지 시장 먹방"));
+  assert.equal(it.days[0].tip, "노을은 17:20 전후가 예뻐");
+  assert.ok(it.days[1].items.some((x) => ["실내 전시·박물관", "카페 투어", "쇼핑몰·시장 구경", "찜질·스파"].includes(x)));
+  assert.equal(it.days[1].items.at(-1), "기념품 사고 출발");
+  assert.match(it.days[1].tip, /우산/);
+  assert.match(it.caution, /1일/);
+  assert.deepEqual(it.budget, []);
+  const surf = buildItinerary({
+    name: "양양 죽도", dates: ["2026-12-05"], days: [{ rainProb: 0 }], surfLevel: "초보",
+    surfDays: [{ window: { from: 8, to: 11 } }],
+  });
+  assert.equal(surf.summary, "양양 죽도 당일치기 추천 코스");
+  assert.equal(surf.days[0].items[0], "08~11시 서핑");
+  assert.equal(surf.days[0].items.length, 3);
+  const flat = buildItinerary({ name: "x", dates: ["2026-12-05"], days: [{}], surfDays: [{ window: null }] });
+  assert.equal(flat.days[0].items[0], "파도 쉬는 날 · 해변 산책");
+  // 8일 넘으면 7일까지만
+  assert.equal(buildItinerary({ name: "x", dates: Array.from({ length: 10 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`), days: [] }).days.length, 7);
+});

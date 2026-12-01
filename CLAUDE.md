@@ -22,12 +22,15 @@
 | `public/lib/store.js` | 최근 검색·즐겨찾기 (localStorage, 실패해도 멈추지 않게) |
 | `public/og.png` | 링크 미리보기 이미지. 첫 화면(`/`)은 서버를 거쳐 og 주소가 전체 주소로 바뀜(`run_worker_first`) |
 | `public/manifest.webmanifest`, `sw.js`, `icons/` | 앱 설치(PWA). sw.js는 화면 파일만 네트워크 우선으로 저장, `/api`와 예보는 저장 안 함. 화면 파일을 추가하면 `SHELL` 목록에도 추가 |
-| `src/worker.js` | 서버 주소: `/api/health`, `/api/destinations`, `/api/itinerary`(POST), `/api/flights` |
+| `src/worker.js` 등 `src/` | **지금은 배포 안 함.** 나중에 서버(Cloudflare)로 AI 일정·실제 항공권을 붙일 때 쓰는 코드 |
+| `.github/workflows/pages.yml` | main에 push → 단위 테스트 → `public/`을 GitHub Pages로 배포 (og 미리보기 주소도 이때 전체 주소로) |
 | `src/places.js`, `gemini.js`, `flights.js` | CSV 검사, Gemini 호출·검사, 항공권 |
 | `src/guard.js` | 호출 횟수 제한(숫자는 `wrangler.jsonc`의 `ratelimits`와 맞출 것), 일정 캐시 열쇠 |
 | `public/about.html` | 이용 안내·면책·개인정보·데이터 출처 (주소는 `/about`). 데이터나 수집 방식이 바뀌면 함께 고칠 것 |
 | `test/*.test.js` | 단위 테스트 (`npm test`, 네트워크 없이) |
 
+- **배포 방식: GitHub Pages (수업 기준 「화면만 있는 페이지」).** 서버가 없으니 키도 없음 — AI 일정 대신 규칙 기반 일정(`buildItinerary`), 항공권은 추정값
+- 주소는 모두 **상대 경로**로 (`/`로 시작하면 Pages의 `/저장소이름/` 아래에서 깨짐)
 - 내 PC 실행: `npm run dev` → http://localhost:8787 (같은 와이파이 휴대폰: http://PC의IP:8787)
 - 공유 링크 형식: `?b=예산(만원)&d=출발일&n=박&a=domestic|overseas|all&s=스타일,…` / 서핑 `&m=surf&l=초보` / 플랜 B `&p=장소id`
 
@@ -48,7 +51,7 @@
 
 ## 데이터
 
-- `data/destinations.csv`는 원본입니다. 고치지 말고, 바꿀 일이 있으면 먼저 묻습니다.
+- `public/data/destinations.csv`는 원본입니다. 고치지 말고, 바꿀 일이 있으면 먼저 묻습니다.
 - `_est`로 끝나는 열은 **추정값**입니다. 화면에 「추정」이라고 표시합니다.
 - `data/samples/`는 실제 API와 같은 모양의 **테스트용 가짜 값**입니다. 화면에 실제 예보처럼 보여 주지 않습니다. `marine_sample.csv`에는 일부러 빈 파도 높이 한 칸이 있습니다(빈 값 처리 확인용).
 - 실제 개인정보(이름·연락처·카드 번호·얼굴 사진)는 넣지 않습니다.

@@ -1,5 +1,5 @@
 // 여행 다트 — 화면 동작
-// 숫자 계산은 lib/rules.js(테스트 대상), 예보 가져오기는 lib/conditions.js, 글은 서버(/api/itinerary → Gemini)
+// 숫자 계산·일정은 lib/rules.js(테스트 대상), 예보 가져오기는 lib/conditions.js — 서버 없이 정적 사이트(GitHub Pages)로 동작
 
 import { addDays, shortDate, toISO, tripDates } from "./lib/dates.js";
 import { loadConditions } from "./lib/conditions.js";
@@ -7,8 +7,10 @@ import {
   avg, basicScore, daylightHours, goldenHour, nightsLabel, outfitFor, pickPlanB, pmGrade, rankEntries, round,
   surfDayEval, surfEmoji, surfScore, tripCost, weatherEmoji, wetsuitFor, windDayEval, bestStartDates,
   safetyNotes, surfLevelOk, shortfallEffort, MIN_WAGE,
+  buildItinerary,
 } from "./lib/rules.js";
 import { saveCardImage } from "./lib/card-image.js";
+import { parseDestinations } from "./lib/places.js";
 import { addRecent, clearRecent, getFavorites, getRecent, isFavorite, toggleFavorite } from "./lib/store.js";
 
 // 이 기기 브라우저 저장소 (막혀 있으면 null — 기능만 꺼지고 앱은 그대로)
@@ -265,19 +267,6 @@ function windSummary(winds) {
   return good >= 0.6 ? { emoji: "좋음", label: "오프쇼어·약한 바람" } : bad >= 0.4 ? { emoji: "나쁨", label: "온쇼어 강풍" } : { emoji: "보통", label: "바람 보통" };
 }
 
-async function fetchFlights(places, input) {
-  const dests = [...new Set(places.filter((p) => !p.domestic && p.airport).map((p) => p.airport))];
-  if (!dests.length) return { prices: {}, note: null };
-  const q = new URLSearchParams({ dests: dests.join(","), depart: input.startDate, return: addDays(input.startDate, input.nights) });
-  try {
-    const res = await fetch(`/api/flights?${q}`);
-    const data = await res.json();
-    if (data.reason === "no_token") return { prices: {}, note: "항공권은 아직 추정값이야 (실제 가격 연결 전)" };
-    return { prices: data.prices ?? {}, note: data.ok ? null : "항공권 가격을 못 가져와서 추정값으로 계산했어" };
-  } catch {
-    return { prices: {}, note: "항공권 가격을 못 가져와서 추정값으로 계산했어" };
-  }
-}
 
 // ---------- 그리기: 순위 ----------
 const reveal = (nodes) => nodes.filter(Boolean).map((n, i) => (n.style.setProperty("--i", i), n));
@@ -492,58 +481,30 @@ function cardData(result) {
   };
 }
 
-let itineraryRequest = 0; // 「다른 곳에 던지기」를 빨리 누르면 늦게 온 예전 답은 버린다
-
-async function loadItinerary(top, input, box) {
-  const ticket = ++itineraryRequest;
-  const surf = input.mode === "surf";
-  const days = tripDates(input.startDate, input.nights).slice(0, 7).map((date, i) => {
-    const w = top.days[i];
-    const sd = top.dayEvals?.[i];
-    return {
-      date,
-      source: surf ? sd?.source : w?.source,
-      rainProb: w?.rainProb ?? null,
-      tMax: w?.tMax ?? null,
-      tMin: w?.tMin ?? null,
-      wave: sd?.avgHeight ?? null,
-      period: sd?.avgPeriod ?? null,
-      window: sd?.window ? `${pad(sd.window.from)}~${pad(sd.window.to)}시` : null,
-    };
-  });
-  const body = {
-    placeId: top.place.id, startDate: input.startDate, nights: input.nights, mode: input.mode,
+function loadItinerary(top, input, box) {
+  const dates = tripDates(input.startDate, input.nights);
+  const it = buildItinerary({
+    name: top.place.name, dates, days: top.days, surfDays: top.dayEvals ?? null,
     styles: input.styles, surfLevel: input.surfLevel,
-    cost: { transport: top.cost.transport, lodging: top.cost.lodging, daily: top.cost.daily, rental: top.cost.rental },
-    days,
-  };
-  try {
-    const res = await fetch("/api/itinerary", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    const data = await res.json();
-    if (ticket !== itineraryRequest) return;
-    if (!data.ok) throw serverError(data.error);
-    renderItinerary(data.itinerary, top, input, box, data.model);
-  } catch (e) {
-    if (ticket !== itineraryRequest) return;
-    box.replaceChildren(h("p", { class: "notice" }, `일정은 못 만들었어 (${plainError(e)}). 그래도 위 순위·경비·날씨는 그대로 믿고 써도 돼!`));
-  }
+  });
+  renderItinerary(it, top, input, box);
 }
 
-function renderItinerary(it, top, input, box, model) {
+// AI(Gemini) 일정은 서버가 필요해 정적 사이트에선 뺐어. 예전 코드는 Git 커밋 cd570b3에 있음
+
+function renderItinerary(it, top, input, box, model = null) {
   const parts = [];
   if (it.summary) parts.push(h("p", { class: "itin-summary" }, it.summary));
   parts.push(h("ol", { class: "itin-days" }, it.days.map((d) =>
     h("li", {}, h("strong", {}, shortDate(d.date)), h("ul", {}, d.items.map((x) => h("li", {}, x))), d.tip ? h("p", { class: "muted small" }, d.tip) : null))));
   if (input.nights + 1 > 7) parts.push(h("p", { class: "muted small" }, "8일째부터는 자유 일정으로 비워 뒀어."));
   if (it.caution) parts.push(h("p", { class: "notice" }, `주의 · ${it.caution}`));
-  // 2회차 정산기 check_total: Gemini가 옮긴 경비 합계가 코드 계산과 같은지
+  // 2회차 정산기 check_total: AI가 옮긴 경비 합계가 코드 계산과 같은지 (규칙 일정은 경비가 없음)
   const sum = it.budget.reduce((a, b) => a + b.krw, 0);
-  if (!it.budget.length) {
-    parts.push(h("p", { class: "muted small" }, "일정 글에는 경비가 없어. 위 경비표를 기준으로 봐!"));
-  } else if (sum !== top.cost.total) {
+  if (it.budget.length && sum !== top.cost.total) {
     parts.push(h("p", { class: "notice warn" }, `일정 글의 경비 합계(${won(sum)})가 실제 계산(${won(top.cost.total)})이랑 달라. 위 경비표를 기준으로 봐!`));
   }
-  parts.push(h("p", { class: "muted small" }, `일정 글: ${model} · 가게·숙소 이름은 직접 한 번 더 확인해!`));
+  parts.push(h("p", { class: "muted small" }, model ? `일정 글: ${model} · 가게·숙소 이름은 직접 한 번 더 확인해!` : "날씨·스타일에 맞춘 추천 코스야. 가게·숙소는 직접 골라 봐!"));
   box.replaceChildren(...parts);
 }
 
@@ -631,10 +592,9 @@ function toast(msg) {
 
 // ---------- 실행 ----------
 async function loadPlaces() {
-  const res = await fetch("/api/destinations");
-  const data = await res.json();
-  if (!data.ok) throw serverError("장소 데이터를 못 읽었어");
-  allPlaces = data.places;
+  const res = await fetch("data/destinations.csv");
+  if (!res.ok) throw serverError("장소 데이터를 못 읽었어");
+  allPlaces = parseDestinations(await res.text()).places;
 }
 
 async function run(input) {
@@ -648,10 +608,9 @@ async function run(input) {
   topCardBox.replaceChildren(h("div", { class: "card glass" }, h("div", { class: "skeleton" }), h("div", { class: "skeleton", style: "width:70%" })));
   try {
     const dates = tripDates(input.startDate, input.nights);
-    const [cond, flights] = await Promise.all([
-      loadConditions({ places: candidates, dates, todayISO: todayISO(), surf }),
-      fetchFlights(candidates, input),
-    ]);
+    const cond = await loadConditions({ places: candidates, dates, todayISO: todayISO(), surf });
+    // shortcut: 항공권 실제 가격은 토큰이 필요해 정적 사이트에선 추정값만, 서버 배포 때 /api/flights 다시 연결
+    const flights = { prices: {}, note: candidates.some((p) => !p.domestic) ? "항공권은 추정값이야 (실제 가격 연결 전)" : null };
     const entries = buildEntries(candidates, cond, input, flights.prices);
     // 서핑: 고른 실력에 안 맞는 스팟은 순위에서 뺀다 (안전)
     const unfit = entries.filter((e) => e.levelOk === false);
@@ -711,20 +670,9 @@ document.querySelectorAll(".stepper .step").forEach((btn) => {
   });
 });
 
-async function checkServer() {
-  const status = $("#serverStatus");
-  try {
-    const res = await fetch("/api/health", { cache: "no-store" });
-    const hh = await res.json();
-    status.textContent = `서버 연결됨 · AI 일정 ${hh.gemini ? "사용 가능" : "꺼짐"} · 항공권 ${hh.flights ? "실제 가격" : "추정값"}`;
-  } catch {
-    status.textContent = "서버랑 연결이 안 됐어.";
-  }
-}
-
 // ---------- 앱 설치 (PWA) ----------
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/sw.js").catch(() => {}); // 설치 기능이 없어도 웹은 그대로 동작
+  navigator.serviceWorker.register("sw.js").catch(() => {}); // 설치 기능이 없어도 웹은 그대로 동작
 }
 let installEvent = null;
 const installBtn = $("#installBtn");
@@ -746,7 +694,6 @@ if (!standalone && /iphone|ipad|ipod/i.test(navigator.userAgent)) $("#iosHint").
 
 setupDate();
 updateNightsLabel();
-checkServer();
 renderRecent();
 try {
   await loadPlaces();

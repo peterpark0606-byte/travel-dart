@@ -330,3 +330,52 @@ export function pickPlanB(chosenId, entries, ranked, budget) {
     costDiff: alt.cost.total - chosen.cost.total,
   };
 }
+
+// ---------- 규칙 기반 일정 (AI 대신, 키 없이 브라우저에서) ----------
+// shortcut: 정해진 문구 조합이라 장소별 맞춤은 없음, 서버(Gemini) 배포가 생기면 AI 일정으로 교체
+const PLAN_BY_STYLE = {
+  맛집: ["현지 시장 먹방", "동네 맛집 점심", "카페 디저트 타임", "야식 투어"],
+  관광: ["대표 명소 둘러보기", "골목 산책", "전망 좋은 곳에서 사진", "박물관·전시 구경"],
+  휴양: ["늦잠 자고 브런치", "해변·공원 산책", "스파·찜질로 힐링", "숙소에서 뒹굴기"],
+  액티비티: ["체험 프로그램 하나", "자전거 타기", "가벼운 트레킹", "수상 레저"],
+};
+const RAINY_PLAN = ["실내 전시·박물관", "카페 투어", "쇼핑몰·시장 구경", "찜질·스파"];
+const RAINY_PROB = 50;
+
+// input: {name, dates[], days[] (날씨), surfDays[] (서핑 평가, 없으면 null), styles[], surfLevel}
+export function buildItinerary({ name, dates, days, surfDays = null, styles = [], surfLevel = null }) {
+  const pool = styles.flatMap((s) => PLAN_BY_STYLE[s] ?? []);
+  const base = pool.length ? pool : PLAN_BY_STYLE.관광;
+  const last = dates.length - 1;
+  const out = dates.slice(0, 7).map((date, i) => {
+    const w = days[i] ?? {};
+    const rainy = Number.isFinite(w.rainProb) && w.rainProb >= RAINY_PROB;
+    const picks = rainy ? RAINY_PLAN : base;
+    const items = [];
+    if (i === 0 && last > 0) items.push("도착 & 체크인");
+    if (surfDays) {
+      const s = surfDays[i];
+      const win = s?.window;
+      items.push(win ? `${String(win.from).padStart(2, "0")}~${String(win.to).padStart(2, "0")}시 서핑` : "파도 쉬는 날 · 해변 산책");
+      if (win && i === 0) items.push(`보드 렌트·강습 예약 (${surfLevel ?? "초보"})`);
+    }
+    // 날짜마다 다른 활동이 나오게 돌려 가며 고름
+    for (let k = 0; items.length < 3; k++) items.push(picks[(i * 2 + k) % picks.length]);
+    if (i === last && last > 0) items.push("기념품 사고 출발");
+    const tip = rainy
+      ? `비 올 확률 ${w.rainProb}%라 우산 꼭 챙겨`
+      : Number.isFinite(w.appMax) && w.appMax >= 28
+        ? "더우니까 물 자주 마셔"
+        : Number.isFinite(w.appMin) && w.appMin <= 3
+          ? "많이 추우니까 따뜻하게 입어"
+          : w.sunset ? `노을은 ${w.sunset.slice(11, 16)} 전후가 예뻐` : "";
+    return { date, items, tip };
+  });
+  const rainyDays = out.filter((_, i) => Number.isFinite(days[i]?.rainProb) && days[i].rainProb >= RAINY_PROB).length;
+  return {
+    summary: `${name} ${dates.length === 1 ? "당일치기" : `${dates.length - 1}박 ${dates.length}일`} 추천 코스`,
+    days: out,
+    caution: rainyDays ? `비 오는 날이 ${rainyDays}일 있어서 그날은 실내 위주로 짰어.` : "",
+    budget: [],
+  };
+}

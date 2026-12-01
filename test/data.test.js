@@ -3,12 +3,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { addDays, climateYearOffsets, shiftYears, tripDates } from "../public/lib/dates.js";
-import { parseDestinations } from "../src/places.js";
+import { parseDestinations } from "../public/lib/places.js";
 import { buildPrompt, callGemini, parseItinerary, validateItineraryRequest } from "../src/gemini.js";
 import { cheapestFlight, readCheapest, validateFlightRequest } from "../src/flights.js";
 import { tripDatesISO } from "../src/util.js";
 
-const csv = readFileSync(new URL("../data/destinations.csv", import.meta.url), "utf8");
+const csv = readFileSync(new URL("../public/data/destinations.csv", import.meta.url), "utf8");
 const { places, skipped } = parseDestinations(csv);
 
 test("날짜: 월말·연말 넘기기, 윤년 2/29", () => {
